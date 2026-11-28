@@ -706,10 +706,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Physical QR, link and mesh discovery validation. Earlier radio, licensing and owner items remain open.
 - **Sources:** This change and docs/audits/release-1.1.7/README.md.
 
+## D077 — 2026-11-28 UTC — Close 1.1.7 automated gaps and prepare phone verification
+
+- **Status:** Field workflow and emulator regression implemented. Physical cases remain NOT_RUN.
+- **Work:** Verify the installed APK bytes against the supplied release on two direct-link phones or three relay phones. Reject emulators, unsupported Android versions and APK mismatches. Create a result worksheet without serial numbers. Document the 1.1.7 phone procedure for QR, WhatsApp, full ID, gallery, BLE, Direct, recovery and A–B–C. Add Android UI coverage for the shared-link receiver, known full IDs and the unknown-ID waiting screen.
+- **Decision / reason:** Distinguish test-ready phones, emulator results and actual field observations. Keep experimental v1.1.7 as the test APK because these changes only affect test code, tooling and documentation.
+- **Validation / evidence:** Android test APK compilation, lint and eight host checks passed, including exact APK comparison and emulator/API-25 rejection. Hosted Android runtime results will be tracked separately. The available workspace has no usable physical-device connection. A metadata update retried as mittalsukhansh returned GitHub HTTP 403, Resource not accessible by integration.
+- **Open items:** Physical tests with two compatible phones for direct links and three for relay coverage. Repository metadata needs owner-authorized administration. Upstream consent, owner offline backup verification and independent security review remain open.
+- **Sources:** This change, TESTING.md, scripts/physical-test-session.py, and D076.
+
 ## Template for the next work set
 
 ```markdown
-## D077 — YYYY-MM-DD HH:MM UTC — Short title
+## D078 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

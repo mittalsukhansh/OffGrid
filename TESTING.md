@@ -159,7 +159,7 @@ unrestricted multi-group Wi-Fi mesh are not implemented.
 
 ## Reproducible physical session capture (1.0 preparation)
 
-Use `python3 scripts/physical-test-session.py --phone A=SERIAL_A --phone B=SERIAL_B --phone C=SERIAL_C --apk offgrid.apk --output work/session.json` on a computer with the three owner-authorized phones connected to adb. The command only reads model/API metadata and hashes the APK; it neither installs nor clears app data and omits device serials from the output. A successful command means setup captured, not tests passed.
+Use `python3 scripts/physical-test-session.py --phone A=SERIAL_A --phone B=SERIAL_B --apk offgrid.apk --output work/session.json` after installing the same published standalone APK on both phones. Add `--phone C=SERIAL_C` for relay testing. The script checks the installed APK hash and Android API level and rejects emulators. It uses adb to read metadata and temporarily copy the APK. It leaves app data intact and omits serial numbers from the report. All field cases start as NOT_RUN.
 
 On each phone, open **Network → Reset measurements**, perform one controlled test, then **Export measurements**. Android's document picker chooses the destination; no broad storage permission is required. The aggregate report includes model/API, app version, UTC time, elapsed time, transmitted/received wire bytes, packets, sessions and failures. It excludes contact identities, messages, transport addresses and error text. Model and timing information can still identify a test session; review before sharing.
 
@@ -258,3 +258,29 @@ be described as a proven route or the cooldown as a delivery ETA. Pair these che
 with the existing A–B–C/Direct procedure before adaptive transport tuning. Automated
 Room/crypto/UI tests do not supply these physical results. See
 [control semantics](docs/TRANSFER_CONTROLS.md).
+
+
+## Current field pass for 1.1.7
+
+Use the published [1.1.7 APK](https://github.com/mittalsukhansh/OffGrid/releases/tag/v1.1.7)
+on every phone. Install in place on existing installs. A Samsung S23 FE qualifies.
+A Redmi 4A on Android 7.1.2 needs a different test phone. Use Android 8+ for chat,
+and Android 10+ on both endpoints for a CoC comparison. Capture setup with the
+script above or record models, Android versions and the release version manually.
+
+| Case | What to do and record |
+| --- | --- |
+| Full ID | Before importing the other phone's QR or link, try its full ID with mesh off. Check that the waiting screen appears. Start both meshes nearby and record whether and when the chat opens. |
+| QR and profile | Select an avatar on A. Scan A's QR on B, compare fingerprints, and check the signed name and avatar. Set a local nickname on B, rescan, and confirm the nickname remains. |
+| WhatsApp | Share A's link from **My profile**. On B, copy it into **Add contact**. If using Android's share sheet, choose OffGrid and confirm import. Record which route worked. |
+| Gallery | Pick a test photo using Android's picker. Send it and check that it opens on the receiver and that the sender shows Delivered. |
+| BLE GATT and CoC | Disable Wi-Fi and mobile data. Use **Network** to confirm the transport. Run GATT with CoC disabled, then run CoC with it enabled on both phones. Send the same test text and photo and record time to recipient arrival and to Delivered separately. |
+| Wi-Fi Direct | Disable Bluetooth and mobile data. Pair without a router and repeat the same text and photo transfer. Confirm the transport in **Network**. |
+| Radio recovery | Toggle Bluetooth off and on during a BLE transfer. Repeat after stopping and restarting the app. Record whether forwarding resumes, how long it takes, and whether the receiver sees duplicates. |
+| Three-phone control and relay | Place A and C outside direct range. With B off, confirm a test message remains undelivered. Start B in range of both, send a fresh test message, and wait for Delivered. Repeat with B's screen off. Record each side's observations and aggregate counters. |
+
+Reset **Network** measurements before each run and export them afterward. Keep
+the payload and phone placement fixed when comparing transports. Note failures,
+time limits and skipped cases. Review exports before sharing. Leave results as
+NOT_RUN until observed. Two phones cover the direct-link cases, and the relay
+cases require three.

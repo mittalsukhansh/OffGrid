@@ -48,6 +48,69 @@ public class ConversationsUiTest {
     }
 
     @Test
+    public void importsSharedLinkThenOpensKnownFullIdAndWaitsForUnknownId() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        CryptoManager.getInstance(context).setDisplayName("Link test phone");
+        String prefsPrefix = "shared-link-test-" + UUID.randomUUID();
+        List<String> files = new ArrayList<>();
+        CryptoManager sender =
+                new CryptoManager(
+                        new android.content.ContextWrapper(context) {
+                            @Override
+                            public android.content.SharedPreferences getSharedPreferences(
+                                    String name, int mode) {
+                                String file = prefsPrefix + name;
+                                if (!files.contains(file)) files.add(file);
+                                return context.getSharedPreferences(file, mode);
+                            }
+                        });
+        sender.setDisplayName("Shared link sender");
+        sender.setProfileAvatar(3);
+        String id = sender.getLocalId();
+        android.content.Intent incoming =
+                new android.content.Intent(context, MainActivity.class)
+                        .setAction(android.content.Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(
+                                android.content.Intent.EXTRA_TEXT,
+                                ContactLink.encode(sender.getContactString()));
+
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(incoming)) {
+            onView(withText("Add contact")).check(matches(isDisplayed()));
+            onView(withText("Add")).perform(click());
+            onView(withId(R.id.conversationHeading)).check(matches(withText("Shared link sender")));
+            assertEquals(3, CryptoManager.getInstance(context).contactAvatar(id));
+
+            openAddContactFromChats();
+            enterId(CryptoManager.formatId(id, 32));
+            onView(withId(R.id.conversationHeading)).check(matches(withText("Shared link sender")));
+
+            openAddContactFromChats();
+            enterId(UUID.randomUUID().toString().replace("-", ""));
+            onView(withText("Waiting to discover this contact")).check(matches(isDisplayed()));
+            onView(withText("Scan QR")).check(matches(isDisplayed()));
+            onView(withText("Cancel")).perform(click());
+            onView(withId(R.id.conversationList)).check(matches(isDisplayed()));
+        } finally {
+            for (String file : files) context.deleteSharedPreferences(file);
+        }
+    }
+
+    private void openAddContactFromChats() {
+        onView(withId(R.id.conversationsButton)).perform(click());
+        onView(withText("New chat")).perform(click());
+        onView(withText("+ Add contact…")).perform(click());
+    }
+
+    private void enterId(String id) {
+        onView(withHint("Paste a link or enter a full ID"))
+                .perform(
+                        replaceText(id),
+                        androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
+        onView(withText("Add")).perform(click());
+    }
+
+    @Test
     public void opensSeparateChatsAndNetworkDiagnosticsWithoutStartingRadios() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         CryptoManager.getInstance(context).setDisplayName("UI test device");
