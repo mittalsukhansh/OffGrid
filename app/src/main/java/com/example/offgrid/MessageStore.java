@@ -277,6 +277,33 @@ public final class MessageStore {
         return now - ack.getTimestamp() < DELIVERY_TIMEOUT_MS ? ack : null;
     }
 
+    void loadConversationPreviews(
+            List<ConversationSummary> rows,
+            java.util.function.Consumer<java.util.Map<String, String>> callback) {
+        historyExecutor.execute(() -> {
+            java.util.Map<String, String> previews = new java.util.HashMap<>();
+            for (ConversationSummary row : rows) {
+                if (row.lastId == null) continue;
+                String preview = "Message unavailable";
+                try {
+                    ChatRecord last = dao().chat(row.lastId);
+                    if (last != null) {
+                        String message = decodeChat(last).message.getText().trim();
+                        if (message.length() > 120) {
+                            int end = Character.isHighSurrogate(message.charAt(119)) ? 119 : 120;
+                            message = message.substring(0, end) + "…";
+                        }
+                        preview = (last.outgoing ? "You: " : "") + message;
+                    }
+                } catch (Exception unreadable) {
+                    // A damaged row should not prevent opening the other conversations.
+                }
+                previews.put(row.conversationId, preview);
+            }
+            main.post(() -> callback.accept(previews));
+        });
+    }
+
     public interface HistoryCallback {
         void loaded(List<ChatAdapter.ChatEntry> entries, boolean unreadable);
     }

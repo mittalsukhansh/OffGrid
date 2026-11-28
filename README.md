@@ -305,3 +305,21 @@ backup separately. Restore the matching identity first, then restore chats with
 the mesh stopped and the destination history empty. Restored history includes
 pending entries as historical records. Live queues, incomplete downloads, replay
 windows and messaging privacy settings are local to the original installation.
+
+### Profiles and new chats
+
+The chat list shows a local nickname first and a signed profile name next.
+When a contact has neither, use **Add nickname** on their row. Open a chat and
+tap its title for the full ID and fingerprint controls. **Broadcast** is pinned
+to the chat list and **New chat** opens the contact picker.
+
+Open your avatar to edit your name, choose one of six illustrated avatars,
+display your QR, share a link, or copy your full ID. Avatars travel in signed
+contact profiles. Recipients update their copy by rescanning or importing your
+new link. For older versions, use **Contact details → Share compatible link**,
+which carries the name and keys.
+
+In **Add contact**, enter a full 32-character ID with or without spaces and
+hyphens. If OffGrid already knows the signed keys, it opens the chat. Otherwise,
+keep the discovery screen open and run the mesh on both phones, or exchange a
+link or QR. Compare fingerprints separately when verifying a contact.

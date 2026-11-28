@@ -679,10 +679,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Physical WhatsApp, picker and radio recovery tests. Offline session integration, upstream permission and the earlier owner items remain open.
 - **Sources:** This change. D071–D072, docs/audits/release-1.1.6/README.md and https://github.com/mittalsukhansh/OffGrid/releases/tag/v1.1.6.
 
+## D074 — 2026-11-28 UTC — People-first chats, profiles and full-ID contact entry
+
+- **Status:** Implemented and locally validated. Hosted Android and signed upgrade evidence pending.
+- **Work:** Replaced code-first conversation rows with names, illustrated avatars or initials, previews, time and unread labels. Added an inline nickname action and moved IDs into contact details. Simplified the header, pinned Broadcast and moved recipient controls into chat. Grouped the QR, full ID, share link, profile name and six original avatar choices. Full-ID entry accepts uppercase, spaces and hyphens, and waits for signed key discovery when needed. QR and link profiles authenticate name and avatar, with a compatible link for earlier releases. Set code 117.
+- **Decision / reason:** Preserve local aliases separately from shared profile data. Resolve an ID only when the corresponding signed keys are known. Keep conversation previews local and decode them off the UI thread. Use a versioned signature context for profile data without a mesh packet or database migration.
+- **Validation / evidence:** Debug build, lint, 91 JVM tests, Android-test compilation and six host release checks passed. Updated Android UI checks for named rows, previews and avatar selection. Added Android checks for signed avatar tampering, alias precedence and ID discovery.
+- **Open items:** Hosted Android and signed upgrade checks. Phone scanning, WhatsApp receiving and physical mesh discovery. Reimport changed profiles to receive the new name or avatar. Older avatar-unaware versions use the compatibility link.
+- **Sources:** This change, README.md and RELEASE_NOTES_1.1.7.md.
+
 ## Template for the next work set
 
 ```markdown
-## D074 — YYYY-MM-DD HH:MM UTC — Short title
+## D075 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

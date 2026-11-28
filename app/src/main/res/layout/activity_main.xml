@@ -40,45 +40,16 @@
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/nodeIdBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/bg_node_badge"
-                    android:clickable="true"
-                    android:contentDescription="Copy node ID"
-                    android:drawableEnd="@drawable/ic_copy"
-                    android:drawablePadding="6dp"
-                    android:focusable="true"
-                    android:fontFamily="monospace"
-                    android:gravity="center_vertical"
-                    android:minHeight="26dp"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:text="ID  ········"
-                    android:textColor="@color/og_muted"
-                    android:textSize="11sp" />
             </LinearLayout>
 
-            <Button
+            <ImageButton
                 android:id="@+id/contactButton"
-                android:layout_width="wrap_content"
+                android:layout_width="48dp"
                 android:layout_height="48dp"
-                app:backgroundTint="@null"
-            android:background="@drawable/bg_button_ghost"
-                android:drawableStart="@drawable/ic_qr"
-                android:drawablePadding="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:stateListAnimator="@null"
-                android:text="My QR"
-                android:textAllCaps="false"
-                android:textColor="@color/og_cyan_soft"
-                android:textSize="13sp" />
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="My profile"
+                android:padding="3dp"
+                android:scaleType="fitCenter" />
 
             <Button
                 android:id="@+id/toggleButton"
@@ -197,14 +168,13 @@
             android:layout_height="48dp"
             app:backgroundTint="@null"
             android:background="@drawable/bg_button_ghost"
-            android:drawableStart="@drawable/ic_chevron_left"
             android:fontFamily="sans-serif-medium"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:paddingStart="8dp"
             android:paddingEnd="14dp"
             android:stateListAnimator="@null"
-            android:text="Conversations"
+            android:text="New chat"
             android:textAllCaps="false"
             android:textColor="@color/og_text"
             android:textSize="12sp" />

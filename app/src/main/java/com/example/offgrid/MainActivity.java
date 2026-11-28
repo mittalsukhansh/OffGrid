@@ -15,19 +15,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.text.InputFilter;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
-import android.text.style.StyleSpan;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -88,13 +82,12 @@ public class MainActivity extends AppCompatActivity {
     private Button toggleButton;
     private ImageButton sendButton;
     private Button recipientButton;
-    private Button contactButton;
+    private ImageButton contactButton;
     private EditText messageInput;
     private RecyclerView chatRecycler;
     private LinearLayoutManager layoutManager;
     private View statusDot;
     private View statusGlow;
-    private TextView nodeIdBadge;
     private TextView eventPill;
     private LinearLayout targetChips;
     private ObjectAnimator glowAnimator;
@@ -116,6 +109,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView conversationHeading;
     private Button conversationsButton;
     private final List<ConversationSummary> conversations = new ArrayList<>();
+    private java.util.Map<String, String> previews = java.util.Collections.emptyMap();
+    private int previewVersion;
+    private ConversationListAdapter conversationAdapter;
     private LiveData<List<ChatRecord>> conversationHistory;
     private ActivityResultLauncher<ScanOptions> contactScanner;
     private ActivityResultLauncher<androidx.activity.result.PickVisualMediaRequest> mediaPicker;
@@ -254,7 +250,6 @@ public class MainActivity extends AppCompatActivity {
         statusText = findViewById(R.id.statusText);
         statusDot = findViewById(R.id.statusDot);
         statusGlow = findViewById(R.id.statusGlow);
-        nodeIdBadge = findViewById(R.id.nodeIdBadge);
         eventPill = findViewById(R.id.eventPill);
         targetChips = findViewById(R.id.targetChips);
         toggleButton = findViewById(R.id.toggleButton);
@@ -267,13 +262,23 @@ public class MainActivity extends AppCompatActivity {
         conversationList = findViewById(R.id.conversationList);
         conversationHeading = findViewById(R.id.conversationHeading);
         conversationsButton = findViewById(R.id.conversationsButton);
-        conversationsButton.setOnClickListener(v -> showConversations());
+        conversationsButton.setOnClickListener(v -> {
+            if (chatViewModel.listVisible) showRecipientDialog();
+            else showConversations();
+        });
+        conversationAdapter = new ConversationListAdapter();
+        conversationList.setAdapter(conversationAdapter);
+        conversationList.setOnItemLongClickListener((parent, view, position, id) -> {
+            String contact = conversations.get(position).conversationId;
+            if (contact.equals("public")) return false;
+            showContactActions(contact);
+            return true;
+        });
         conversationList.setOnItemClickListener((parent, view, position, id) -> {
             String conversation = conversations.get(position).conversationId;
             setRecipient(conversation.equals("public") ? null : conversation);
         });
         findViewById(R.id.diagnosticsButton).setOnClickListener(v -> showDiagnostics());
-        nodeIdBadge.setOnClickListener(v -> copyNodeId());
         getOnBackPressedDispatcher()
                 .addCallback(
                         this,
@@ -391,8 +396,22 @@ public class MainActivity extends AppCompatActivity {
                         this,
                         rows -> {
                             conversations.clear();
-                            conversations.addAll(rows);
+                            ConversationSummary broadcast = new ConversationSummary();
+                            broadcast.conversationId = "public";
+                            for (ConversationSummary row : rows) {
+                                if (row.conversationId.equals("public")) broadcast = row;
+                                else conversations.add(row);
+                            }
+                            conversations.add(0, broadcast);
                             updateConversationList();
+                            int version = ++previewVersion;
+                            store.loadConversationPreviews(
+                                    new ArrayList<>(conversations),
+                                    result -> {
+                                        if (isDestroyed() || version != previewVersion) return;
+                                        previews = result;
+                                        updateConversationList();
+                                    });
                         });
         observeSelectedConversation();
 
@@ -428,7 +447,7 @@ public class MainActivity extends AppCompatActivity {
         }
         boolean sharedContact = Intent.ACTION_SEND.equals(getIntent().getAction());
         openNotification(getIntent());
-        bindNodeBadge();
+        refreshProfileAvatar();
         updateRecipientButton();
         updateConversationVisibility();
         updateUi();
@@ -472,7 +491,9 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         resumed = true;
         updateUi();
+        refreshProfileAvatar();
         refreshTargetChips();
+        updateConversationList();
         updateConversationVisibility();
         markDisplayedRead();
     }
@@ -711,55 +732,75 @@ public class MainActivity extends AppCompatActivity {
         conversationList.setVisibility(list ? View.VISIBLE : View.GONE);
         chatRecycler.setVisibility(list ? View.GONE : View.VISIBLE);
         findViewById(R.id.composerRow).setVisibility(list ? View.GONE : View.VISIBLE);
+        findViewById(R.id.targetBar).setVisibility(list ? View.GONE : View.VISIBLE);
+        conversationsButton.setText(list ? "New chat" : "Chats");
         conversationHeading.setText(
                 list
-                        ? "Conversations · start a chat with the contact selector below"
-                        : (chatViewModel.recipientId == null
-                                ? "Everyone · public broadcast"
-                                : crypto().contactLabel(chatViewModel.recipientId)));
+                        ? "Chats"
+                        : chatViewModel.recipientId == null
+                                ? "Broadcast"
+                                : crypto().contactLabel(chatViewModel.recipientId));
+        conversationHeading.setOnClickListener(
+                list || chatViewModel.recipientId == null
+                        ? null
+                        : v -> showContactActions(chatViewModel.recipientId));
         MessageStore.get(this).visibleConversation(resumed && !list ? conversationId() : null);
     }
 
     private void updateConversationList() {
-        List<CharSequence> labels = new ArrayList<>();
-        int unread = 0;
-        for (ConversationSummary item : conversations) {
-            String label =
-                    item.conversationId.equals("public")
-                            ? "Everyone · public"
-                            : crypto().contactLabel(item.conversationId);
-            String text =
-                    label
-                            + (item.unread > 0 ? "  ·  " + item.unread + " unread" : "")
-                            + "\n"
-                            + android.text.format.DateFormat.getMediumDateFormat(this)
-                                    .format(new java.util.Date(item.lastTime))
-                            + " "
-                            + android.text.format.DateFormat.getTimeFormat(this)
-                                    .format(new java.util.Date(item.lastTime));
-            SpannableString styled = new SpannableString(text);
-            int split = text.lastIndexOf('\n');
-            if (split > 0) {
-                styled.setSpan(
-                        new StyleSpan(Typeface.BOLD), 0, split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                styled.setSpan(
-                        new ForegroundColorSpan(COLOR_MUTED),
-                        split + 1,
-                        text.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                styled.setSpan(
-                        new RelativeSizeSpan(0.8f),
-                        split + 1,
-                        text.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            labels.add(styled);
-            unread += item.unread;
+        conversationAdapter.notifyDataSetChanged();
+    }
+
+    private final class ConversationListAdapter extends android.widget.BaseAdapter {
+        @Override
+        public int getCount() {
+            return conversations.size();
         }
-        conversationList.setAdapter(
-                new ArrayAdapter<>(
-                        this, R.layout.item_conversation, R.id.conversationLabel, labels));
-        conversationsButton.setText("Conversations" + (unread > 0 ? " (" + unread + ")" : ""));
+
+        @Override
+        public ConversationSummary getItem(int position) {
+            return conversations.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View recycled, ViewGroup parent) {
+            View row =
+                    recycled == null
+                            ? getLayoutInflater().inflate(R.layout.item_conversation, parent, false)
+                            : recycled;
+            ConversationSummary item = getItem(position);
+            boolean broadcast = item.conversationId.equals("public");
+            String name = broadcast ? "Broadcast" : crypto().contactLabel(item.conversationId);
+            ProfileAvatars.bind(
+                    row.findViewById(R.id.conversationAvatar),
+                    broadcast ? 0 : crypto().contactAvatar(item.conversationId),
+                    name);
+            ((TextView) row.findViewById(R.id.conversationLabel)).setText(name);
+            ((TextView) row.findViewById(R.id.conversationPreview))
+                    .setText(
+                            previews.getOrDefault(
+                                    item.conversationId,
+                                    broadcast ? "Talk to everyone nearby" : ""));
+            TextView time = row.findViewById(R.id.conversationTime);
+            time.setText(
+                    item.lastTime == 0
+                            ? ""
+                            : android.text.format.DateFormat.getTimeFormat(MainActivity.this)
+                                    .format(new java.util.Date(item.lastTime)));
+            TextView unread = row.findViewById(R.id.conversationUnread);
+            unread.setText(item.unread == 0 ? "" : item.unread + " unread");
+            View nickname = row.findViewById(R.id.conversationNickname);
+            boolean nameless = !broadcast && name.equals("Unknown contact");
+            nickname.setVisibility(nameless ? View.VISIBLE : View.GONE);
+            nickname.setOnClickListener(
+                    nameless ? v -> showNicknameDialog(item.conversationId) : null);
+            return row;
+        }
     }
 
     private void observeSelectedConversation() {
@@ -850,7 +891,8 @@ public class MainActivity extends AppCompatActivity {
     private void showRecipientDialog() {
         final List<CryptoManager.Contact> contacts = crypto().getContacts();
         final List<CharSequence> labels = new ArrayList<>();
-        labels.add("Everyone (public)");
+        labels.add("+ Add contact…");
+        labels.add("Broadcast");
         for (CryptoManager.Contact c : contacts) {
             labels.add(
                     "\uD83D\uDD12 "
@@ -858,20 +900,15 @@ public class MainActivity extends AppCompatActivity {
                             + (c.verified ? "   ✓ Verified" : "   Unverified")
                             + (c.addedManually ? "" : "   (heard on mesh)"));
         }
-        labels.add("+ Add contact…");
 
         new AlertDialog.Builder(this)
-                .setTitle("Send to")
+                .setTitle(chatViewModel.listVisible ? "New chat" : "Send to")
                 .setItems(
                         labels.toArray(new CharSequence[0]),
                         (dialog, which) -> {
-                            if (which == 0) {
-                                setRecipient(null);
-                            } else if (which == labels.size() - 1) {
-                                showAddContactDialog();
-                            } else {
-                                setRecipient(contacts.get(which - 1).id);
-                            }
+                            if (which == 0) showAddContactDialog();
+                            else if (which == 1) setRecipient(null);
+                            else setRecipient(contacts.get(which - 2).id);
                         })
                 .setNeutralButton(
                         chatViewModel.recipientId == null ? "Scan QR" : "Manage selected",
@@ -888,8 +925,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAddContactDialog(String shared) {
-        final EditText input = new EditText(this);
-        input.setHint("OffGrid link or contact code");
+        EditText input = new EditText(this);
+        input.setHint("Paste a link or enter a full ID");
         input.setMaxLines(4);
         input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(1024)});
         String candidate = ContactLink.decode(shared);
@@ -897,39 +934,107 @@ public class MainActivity extends AppCompatActivity {
                 && (candidate.startsWith("offgrid5:")
                         || candidate
                                 .toLowerCase(Locale.ROOT)
-                                .startsWith(CryptoManager.CONTACT_PREFIX)))
+                                .startsWith(CryptoManager.CONTACT_PREFIX)
+                        || CryptoManager.parseEnteredId(candidate) != null))
             input.setText(shared.trim());
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(22), dp(4), dp(22), 0);
+        container.addView(input);
+        addProfileAction(
+                container,
+                "Paste from clipboard",
+                () -> {
+                    String clip = readClipboardText();
+                    if (clip != null) input.setText(clip);
+                });
 
-        int pad = (int) (20 * getResources().getDisplayMetrics().density);
-        FrameLayout container = new FrameLayout(this);
-        container.setPadding(pad, pad / 2, pad, 0);
-        container.addView(
-                input,
-                new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        new AlertDialog.Builder(this)
-                .setTitle("Add contact")
-                .setMessage("Paste the link or contact code from the other person.")
-                .setView(container)
-                .setPositiveButton(
-                        "Add",
-                        (dialog, which) -> {
-                            String id = crypto().importContact(input.getText().toString());
-                            if (id == null) {
-                                Toast.makeText(
-                                                this,
-                                                "That isn't a valid OffGrid contact",
-                                                Toast.LENGTH_LONG)
-                                        .show();
-                            } else {
-                                Toast.makeText(this, "Contact added", Toast.LENGTH_SHORT).show();
-                                setRecipient(id);
+        AlertDialog dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle("Add contact")
+                        .setMessage(
+                                "Scan their QR, paste their contact link, or enter all 32"
+                                        + " characters of their ID.")
+                        .setView(container)
+                        .setPositiveButton("Add", null)
+                        .setNeutralButton("Scan QR", (d, w) -> scanContact())
+                        .setNegativeButton("Cancel", null)
+                        .create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(view -> {
+                            String value = input.getText().toString();
+                            String id = CryptoManager.parseEnteredId(value);
+                            if (id != null) {
+                                if (id.equals(crypto().getLocalId())) {
+                                    input.setError("This is your ID");
+                                    return;
+                                }
+                                dialog.dismiss();
+                                if (crypto().addDiscoveredContact(id)) contactAdded(id);
+                                else waitForContact(id);
+                                return;
                             }
-                        })
-                .setNeutralButton("Scan QR", (d, w) -> scanContact())
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                            id = crypto().importContact(value);
+                            if (id == null) {
+                                input.setError(
+                                        "Use a valid contact link, code, or full 32-character ID");
+                                return;
+                            }
+                            dialog.dismiss();
+                            contactAdded(id);
+                        }));
+        dialog.show();
+    }
+
+    private void contactAdded(String id) {
+        updateConversationList();
+        setRecipient(id);
+        Toast.makeText(this, "Contact added", Toast.LENGTH_SHORT).show();
+    }
+
+    private void waitForContact(String id) {
+        AlertDialog wait =
+                new AlertDialog.Builder(this)
+                        .setTitle("Waiting to discover this contact")
+                        .setMessage(
+                                (mesh == null
+                                                ? "Start the mesh and ask them to start theirs. "
+                                                : "Ask them to run their mesh within reach. ")
+                                        + "You can also use their link or QR to add them now.")
+                        .setPositiveButton(mesh == null ? "Start mesh" : "Paste link", null)
+                        .setNeutralButton("Scan QR", (d, w) -> scanContact())
+                        .setNegativeButton("Cancel", null)
+                        .create();
+        android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable poll =
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!wait.isShowing() || isDestroyed()) return;
+                        if (crypto().addDiscoveredContact(id)) {
+                            wait.dismiss();
+                            contactAdded(id);
+                        } else {
+                            wait.getButton(AlertDialog.BUTTON_POSITIVE)
+                                    .setText(mesh == null ? "Start mesh" : "Paste link");
+                            handler.postDelayed(this, 1000);
+                        }
+                    }
+                };
+        wait.setOnDismissListener(ignored -> handler.removeCallbacks(poll));
+        wait.setOnShowListener(ignored -> {
+            wait.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(view -> {
+                        if (mesh == null) onToggleClicked();
+                        else {
+                            wait.dismiss();
+                            showAddContactDialog();
+                        }
+                    });
+            handler.post(poll);
+        });
+        wait.show();
     }
 
     private void showContactActions(String id) {
@@ -937,13 +1042,15 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(crypto().contactLabel(id))
                 .setItems(
                         new String[] {
-                            "Edit local nickname",
+                            "Add or edit nickname",
+                            "Contact ID",
                             "Verify fingerprint",
                             crypto().isBlocked(id) ? "Unblock contact" : "Block contact"
                         },
                         (d, which) -> {
                             if (which == 0) showNicknameDialog(id);
-                            else if (which == 1) showVerificationDialog(id);
+                            else if (which == 1) showContactId(id);
+                            else if (which == 2) showVerificationDialog(id);
                             else confirmBlock(id);
                         })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -1116,7 +1223,7 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(
                                         this,
                                         "Access to this item expired. Choose it again in the photo"
-                                            + " picker.",
+                                                + " picker.",
                                         Toast.LENGTH_LONG)
                                 .show();
                 });
@@ -1299,6 +1406,7 @@ public class MainActivity extends AppCompatActivity {
                                 if (keyboard != null)
                                     keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0);
                                 dialog.dismiss();
+                                refreshProfileAvatar();
                                 updateRecipientButton();
                                 updateConversationList();
                                 if (afterSave != null) afterSave.run();
@@ -1309,101 +1417,178 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void addProfileAction(LinearLayout container, String title, Runnable action) {
+        Button button = new androidx.appcompat.widget.AppCompatButton(this);
+        button.setText(title);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(48));
+        button.setOnClickListener(v -> action.run());
+        container.addView(
+                button,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
     private void showMyContactDialog() {
-        final CryptoManager cm = crypto();
-        if (cm.displayName().isEmpty()) {
+        CryptoManager identity = crypto();
+        if (identity.displayName().isEmpty()) {
             showDisplayNameDialog(this::showMyContactDialog);
             return;
         }
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(22), dp(12), dp(22), dp(8));
+        ImageView face = new ImageView(this);
+        face.setContentDescription(ProfileAvatars.NAMES[identity.profileAvatar()]);
+        ProfileAvatars.bind(face, identity.profileAvatar(), identity.displayName());
+        card.addView(face, new LinearLayout.LayoutParams(dp(68), dp(68)));
+
+        TextView name = new TextView(this);
+        name.setText(identity.displayName());
+        name.setTextSize(22);
+        name.setGravity(android.view.Gravity.CENTER);
+        name.setTextColor(COLOR_TEXT);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        name.setPadding(0, dp(8), 0, dp(10));
+        card.addView(name);
+
         ImageView qr = new ImageView(this);
-        int size = (int) (240 * getResources().getDisplayMetrics().density);
-        qr.setLayoutParams(new LinearLayout.LayoutParams(size, size));
         qr.setContentDescription("Your OffGrid contact QR code");
+        qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int width = getResources().getDisplayMetrics().widthPixels - dp(108);
+        int size = Math.min(dp(236), Math.max(dp(128), width));
+        card.addView(qr, new LinearLayout.LayoutParams(size, size));
         try {
-            qr.setImageBitmap(ContactQr.bitmap(cm.getContactString(), 512));
-        } catch (com.google.zxing.WriterException e) {
+            qr.setImageBitmap(ContactQr.bitmap(identity.getContactString(), 512));
+        } catch (com.google.zxing.WriterException unavailable) {
+            qr.setVisibility(View.GONE);
             Toast.makeText(this, "Could not create contact QR", Toast.LENGTH_LONG).show();
         }
-        LinearLayout qrContainer = new LinearLayout(this);
-        qrContainer.setGravity(android.view.Gravity.CENTER);
-        qrContainer.setOrientation(LinearLayout.VERTICAL);
-        qrContainer.addView(qr);
-        Button backup = new Button(this);
-        backup.setText("Identity backup / restore");
-        backup.setOnClickListener(v -> {
-            identityBackup.show();
-        });
-        qrContainer.addView(backup);
-        Button historyBackup = new Button(this);
-        historyBackup.setText("Chat and media backup");
-        historyBackup.setOnClickListener(v -> chatBackup.show());
-        qrContainer.addView(historyBackup);
-        Button privacy = new Button(this);
-        privacy.setText("Messaging privacy");
-        privacy.setOnClickListener(v -> showMessagingPrivacy());
-        qrContainer.addView(privacy);
-        Button editName = new Button(this);
-        editName.setText("Edit my name");
-        qrContainer.addView(editName);
-        TextView details = new TextView(this);
-        details.setText(
-                "Name: "
-                        + cm.displayName()
-                        + "\n\nYour ID:\n"
-                        + CryptoManager.formatId(cm.getLocalId(), 32)
-                        + "\n\nFull fingerprint:\n"
-                        + CryptoManager.formatId(cm.getOwnFingerprint(), 64)
-                        + "\n\n"
-                        + "Share your contact with people who should be able to"
-                        + " message you privately. Confirm the ID with them in"
-                        + " person or on another channel so you know the contact is"
-                        + " really theirs.");
-        int padding = (int) (16 * getResources().getDisplayMetrics().density);
-        details.setPadding(padding, padding, padding, padding);
-        qrContainer.addView(details, 0);
+
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.addView(qrContainer);
-        AlertDialog dialog =
+        scroll.addView(card);
+        AlertDialog profile =
                 new AlertDialog.Builder(this)
-                        .setTitle("My contact")
+                        .setTitle("My profile")
                         .setView(scroll)
-                        .setPositiveButton(
-                                "Share link",
-                                (d, w) -> {
-                                    Intent send =
-                                            new Intent(Intent.ACTION_SEND)
-                                                    .setType("text/plain")
-                                                    .putExtra(
-                                                            Intent.EXTRA_TEXT,
-                                                            ContactLink.encode(
-                                                                    cm.getContactString()));
-                                    startActivity(Intent.createChooser(send, "Share contact"));
-                                })
-                        .setNeutralButton(
-                                "Copy link",
-                                (d, w) -> {
-                                    ClipboardManager clipboard =
-                                            (ClipboardManager)
-                                                    getSystemService(Context.CLIPBOARD_SERVICE);
-                                    if (clipboard != null) {
-                                        clipboard.setPrimaryClip(
-                                                ClipData.newPlainText(
-                                                        "OffGrid contact link",
-                                                        ContactLink.encode(cm.getContactString())));
-                                        Toast.makeText(
-                                                        this,
-                                                        "Contact link copied",
-                                                        Toast.LENGTH_SHORT)
-                                                .show();
-                                    }
-                                })
                         .setNegativeButton("Close", null)
                         .create();
-        editName.setOnClickListener(v -> {
-            dialog.dismiss();
-            showDisplayNameDialog(this::showMyContactDialog);
-        });
-        dialog.show();
+        addProfileAction(card, "Share link", () -> shareProfile(identity.getContactString()));
+        addProfileAction(card, "Copy full ID", this::copyNodeId);
+        addProfileAction(
+                card,
+                "Choose avatar",
+                () -> {
+                    profile.dismiss();
+                    showAvatarPicker();
+                });
+        addProfileAction(
+                card,
+                "Edit name",
+                () -> {
+                    profile.dismiss();
+                    showDisplayNameDialog(this::showMyContactDialog);
+                });
+        addProfileAction(card, "Contact details", this::showOwnContactDetails);
+        addProfileAction(card, "Messaging privacy", this::showMessagingPrivacy);
+        addProfileAction(card, "Identity backup / restore", identityBackup::show);
+        addProfileAction(card, "Chat and media backup", chatBackup::show);
+        profile.show();
+    }
+
+    private void shareProfile(String bundle) {
+        Intent send =
+                new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, ContactLink.encode(bundle));
+        startActivity(Intent.createChooser(send, "Share contact"));
+    }
+
+    private void showOwnContactDetails() {
+        CryptoManager identity = crypto();
+        new AlertDialog.Builder(this)
+                .setTitle("Contact details")
+                .setMessage(
+                        "Full ID\n"
+                                + CryptoManager.formatId(identity.getLocalId(), 32)
+                                + "\n\nFingerprint\n"
+                                + CryptoManager.formatId(identity.getOwnFingerprint(), 64)
+                                + "\n\n"
+                                + "Compare the full fingerprint in person or over a trusted"
+                                + " channel.")
+                .setPositiveButton("Copy full ID", (d, w) -> copyNodeId())
+                .setNeutralButton(
+                        "Share compatible link",
+                        (d, w) -> shareProfile(identity.compatibleContactString()))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showContactId(String id) {
+        new AlertDialog.Builder(this)
+                .setTitle("Contact ID")
+                .setMessage(CryptoManager.formatId(id, 32))
+                .setPositiveButton("Copy", (d, w) -> copyId(id))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showAvatarPicker() {
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(12), dp(8), dp(12), 0);
+        ImageView preview = new ImageView(this);
+        LinearLayout.LayoutParams previewSize = new LinearLayout.LayoutParams(dp(72), dp(72));
+        previewSize.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        options.addView(preview, previewSize);
+        int[] selected = {crypto().profileAvatar()};
+        ProfileAvatars.bind(preview, selected[0], crypto().displayName());
+        TextView selection = new TextView(this);
+        selection.setGravity(android.view.Gravity.CENTER);
+        selection.setText(ProfileAvatars.NAMES[selected[0]]);
+        selection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        options.addView(selection);
+        for (int row = 0; row < 2; row++) {
+            LinearLayout line = new LinearLayout(this);
+            options.addView(line);
+            for (int column = 0; column < 3; column++) {
+                int avatar = row * 3 + column + 1;
+                ImageButton choice = new ImageButton(this);
+                choice.setContentDescription(ProfileAvatars.NAMES[avatar]);
+                choice.setBackgroundResource(android.R.color.transparent);
+                choice.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                choice.setPadding(dp(9), dp(9), dp(9), dp(9));
+                ProfileAvatars.bind(choice, avatar, "");
+                choice.setOnClickListener(v -> {
+                    selected[0] = avatar;
+                    ProfileAvatars.bind(preview, avatar, crypto().displayName());
+                    selection.setText(ProfileAvatars.NAMES[avatar]);
+                });
+                line.addView(choice, new LinearLayout.LayoutParams(0, dp(76), 1));
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Choose your avatar")
+                .setView(options)
+                .setPositiveButton("Save avatar", (d, w) -> saveAvatar(selected[0]))
+                .setNeutralButton("Use initials", (d, w) -> saveAvatar(0))
+                .setNegativeButton("Cancel", (d, w) -> showMyContactDialog())
+                .show();
+    }
+
+    private void saveAvatar(int avatar) {
+        try {
+            crypto().setProfileAvatar(avatar);
+            refreshProfileAvatar();
+            showMyContactDialog();
+        } catch (IllegalStateException e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Nullable
@@ -1805,16 +1990,19 @@ public class MainActivity extends AppCompatActivity {
                 .start();
     }
 
-    private void bindNodeBadge() {
-        nodeIdBadge.setText("ID  " + CryptoManager.formatId(crypto().getLocalId(), 8));
+    private void refreshProfileAvatar() {
+        ProfileAvatars.bind(contactButton, crypto().profileAvatar(), crypto().displayName());
     }
 
     private void copyNodeId() {
+        copyId(crypto().getLocalId());
+    }
+
+    private void copyId(String id) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard == null) return;
-        clipboard.setPrimaryClip(ClipData.newPlainText("OffGrid node ID", crypto().getLocalId()));
-        pulse(nodeIdBadge);
-        Toast.makeText(this, "Node ID copied", Toast.LENGTH_SHORT).show();
+        clipboard.setPrimaryClip(ClipData.newPlainText("OffGrid contact ID", id));
+        Toast.makeText(this, "Full ID copied", Toast.LENGTH_SHORT).show();
     }
 
     private void showPermissionDeniedDialog(boolean permanentlyDenied) {

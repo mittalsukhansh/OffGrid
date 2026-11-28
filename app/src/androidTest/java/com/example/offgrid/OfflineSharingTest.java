@@ -80,7 +80,7 @@ public class OfflineSharingTest {
         assertEquals("Chris", a.crypto.nickname(id));
         assertTrue(a.crypto.isVerified(id));
         assertEquals("", c.crypto.nickname(a.crypto.getLocalId()));
-        assertTrue(a.crypto.contactLabel(id).contains(CryptoManager.formatId(id, 8)));
+        assertEquals("Chris", a.crypto.contactLabel(id));
     }
 
     @Test

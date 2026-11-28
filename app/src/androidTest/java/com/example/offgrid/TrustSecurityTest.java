@@ -86,13 +86,41 @@ public class TrustSecurityTest {
         assertEquals(bundle, decoded);
         String id = bob.importContact(decoded);
         assertEquals(alice.getLocalId(), id);
-        assertEquals("Sukhansh 🌲", bob.nickname(id));
+        assertEquals("Sukhansh 🌲", bob.contactLabel(id));
+        assertEquals("", bob.nickname(id));
         assertFalse(bob.isVerified(id));
         assertTrue(bob.setNickname(id, "My hiking friend"));
         alice.setDisplayName("New shared name");
         assertEquals(id, bob.importContact(alice.getContactString()));
         assertEquals("My hiking friend", bob.nickname(id));
         assertEquals("New shared name", peer("alice").displayName());
+    }
+
+    @Test
+    public void signedProfilePreservesAliasAndFullIdRequiresDiscoveredKeys() throws Exception {
+        String id = alice.getLocalId();
+        assertEquals(id, CryptoManager.parseEnteredId(CryptoManager.formatId(id, 32)));
+        assertNull(CryptoManager.parseEnteredId(CryptoManager.formatId(id, 8)));
+        assertFalse(bob.addDiscoveredContact(id));
+        MeshMessage announcement =
+                alice.signPacket(MeshMessage.create(alice.getLocalId(), "Discovery"));
+        assertTrue(bob.registerPacketKeys(announcement));
+        assertTrue(bob.addDiscoveredContact(id));
+        assertFalse(bob.isVerified(id));
+        alice.setDisplayName("Alice");
+        alice.setProfileAvatar(6);
+        assertEquals(id, bob.importContact(ContactLink.encode(alice.getContactString())));
+        assertEquals("Alice", bob.contactLabel(id));
+        assertEquals(6, bob.contactAvatar(id));
+        String[] tampered = alice.getContactString().split("\\.", -1);
+        tampered[3] = "2";
+        assertNull(bob.importContact(String.join(".", tampered)));
+        assertEquals(4, alice.compatibleContactString().split("\\.", -1).length);
+        bob.setNickname(id, "Trail friend");
+        alice.setDisplayName("Alice Updated");
+        assertEquals(id, bob.importContact(alice.getContactString()));
+        assertEquals("Trail friend", peer("bob").contactLabel(id));
+        assertEquals(6, peer("bob").contactAvatar(id));
     }
 
     @Test

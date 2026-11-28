@@ -1,4 +1,28 @@
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/conversationLabel" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:minHeight="64dp" android:padding="16dp" android:textColor="@color/og_text"
-    android:textSize="15sp" android:background="?attr/selectableItemBackground"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="76dp" android:descendantFocusability="blocksDescendants" android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+    android:background="?attr/selectableItemBackground">
+    <ImageView android:id="@+id/conversationAvatar" android:layout_width="46dp"
+        android:layout_height="46dp" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+        <TextView android:id="@+id/conversationLabel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="@color/og_text"
+            android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/conversationPreview" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="@color/og_muted"
+            android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:gravity="end" android:orientation="vertical">
+        <TextView android:id="@+id/conversationTime" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:textColor="@color/og_muted" android:textSize="11sp"/>
+        <TextView android:id="@+id/conversationUnread" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:textColor="@color/og_cyan_soft" android:textSize="12sp"/>
+        <TextView android:id="@+id/conversationNickname" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:gravity="center_vertical" android:clickable="true"
+            android:focusable="false" android:text="Add nickname" android:textColor="@color/og_cyan_soft"
+            android:visibility="gone" android:textSize="12sp"/>
+    </LinearLayout>
+</LinearLayout>

@@ -4,5 +4,6 @@ package com.example.offgrid;
 public final class ConversationSummary {
     public String conversationId;
     public long lastTime;
+    public String lastId;
     public int unread;
 }

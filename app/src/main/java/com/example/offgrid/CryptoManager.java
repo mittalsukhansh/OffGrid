@@ -102,6 +102,8 @@ public final class CryptoManager {
         boolean manual;
         boolean verified;
         String nickname = "";
+        String sharedName = "";
+        int avatar;
         final long addedAt;
 
         ContactRecord(String keyB64, boolean manual, long addedAt) {
@@ -184,22 +186,47 @@ public final class CryptoManager {
     /** A string others can import to message this device privately. */
     @NonNull
     public synchronized String getContactString() {
-        if (contactBundle != null) return contactBundle;
+        if (contactBundle == null)
+            contactBundle =
+                    buildContactString(prefs.contains("profile_avatar") ? profileAvatar() : -1);
+        return contactBundle;
+    }
+
+    public synchronized String compatibleContactString() {
+        return buildContactString(-1);
+    }
+
+    public int profileAvatar() {
+        return ProfileAvatars.valid(prefs.getInt("profile_avatar", 0));
+    }
+
+    public synchronized void setProfileAvatar(int avatar) {
+        if (!prefs.edit().putInt("profile_avatar", ProfileAvatars.valid(avatar)).commit())
+            throw new IllegalStateException("Could not save your avatar");
+        contactBundle = null;
+    }
+
+    private String buildContactString(int avatar) {
         try {
             String pair = publicKeyB64 + "." + agreementPublic;
             String name = displayName();
-            if (!name.isEmpty())
+            if (!name.isEmpty() || avatar >= 0)
                 pair +=
                         "."
                                 + Base64.encodeToString(
                                         name.getBytes(StandardCharsets.UTF_8), B64_FLAGS);
+            if (avatar >= 0) pair += "." + avatar;
             java.security.Signature signer = java.security.Signature.getInstance("SHA256withECDSA");
             signer.initSign(privateKey, secureRandom);
             signer.update(
-                    ((name.isEmpty() ? "offgrid-contact-v5|" : "offgrid-contact-name-v1|") + pair)
+                    ((avatar >= 0
+                                            ? "offgrid-contact-profile-v1|"
+                                            : name.isEmpty()
+                                                    ? "offgrid-contact-v5|"
+                                                    : "offgrid-contact-name-v1|")
+                                    + pair)
                             .getBytes(StandardCharsets.UTF_8));
-            return contactBundle =
-                    "offgrid5:" + pair + "." + Base64.encodeToString(signer.sign(), B64_FLAGS);
+            return "offgrid5:" + pair + "." + Base64.encodeToString(signer.sign(), B64_FLAGS);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -300,16 +327,26 @@ public final class CryptoManager {
 
     public synchronized boolean setNickname(String id, String nickname) {
         ContactRecord record = contacts.get(id);
-        if (record == null) return false;
-        record.nickname = normalizeNickname(nickname);
-        record.manual = true;
-        persistContacts();
+        String normalized = normalizeNickname(nickname);
+        if (!isValidId(id)) return false;
+        if (record == null) {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (normalized.isEmpty()) edit.remove("local_alias_" + id);
+            else edit.putString("local_alias_" + id, normalized);
+            edit.apply();
+        } else {
+            record.nickname = normalized;
+            prefs.edit().remove("local_alias_" + id).apply();
+            persistContacts();
+        }
         return true;
     }
 
     public synchronized String nickname(String id) {
         ContactRecord record = contacts.get(id);
-        return record == null ? "" : record.nickname;
+        return record == null || record.nickname.isEmpty()
+                ? prefs.getString("local_alias_" + id, "")
+                : record.nickname;
     }
 
     public synchronized boolean nicknameInUse(String id, String nickname) {
@@ -324,7 +361,31 @@ public final class CryptoManager {
 
     public synchronized String contactLabel(String id) {
         String name = nickname(id);
-        return (name.isEmpty() ? "" : name + " · ") + formatId(id, 8);
+        if (!name.isEmpty()) return name;
+        ContactRecord record = contacts.get(id);
+        return record != null && !record.sharedName.isEmpty()
+                ? record.sharedName
+                : "Unknown contact";
+    }
+
+    public synchronized int contactAvatar(String id) {
+        ContactRecord record = contacts.get(id);
+        return record == null ? 0 : record.avatar;
+    }
+
+    public synchronized boolean addDiscoveredContact(String id) {
+        ContactRecord record = contacts.get(id);
+        if (record == null || record.agreementB64 == null || id.equals(getLocalId())) return false;
+        record.manual = true;
+        persistContacts();
+        return true;
+    }
+
+    @Nullable
+    public static String parseEnteredId(String value) {
+        if (value == null || value.length() > 128) return null;
+        String id = value.replaceAll("[\\s-]", "").toLowerCase(java.util.Locale.ROOT);
+        return isValidId(id) ? id : null;
     }
 
     public boolean isBlocked(String id) {
@@ -628,6 +689,7 @@ public final class CryptoManager {
         try {
             payload.put("version", 1);
             payload.put("displayName", displayName());
+            payload.put("avatar", profileAvatar());
             payload.put("signingPrivate", Base64.encodeToString(signing, B64_FLAGS));
             payload.put("signingPublic", publicKeyB64);
             payload.put("agreementPrivate", Base64.encodeToString(agreement, B64_FLAGS));
@@ -688,6 +750,7 @@ public final class CryptoManager {
                     .putString("agreement_public", newAgreementPublic)
                     .putString(PREF_CONTACTS, savedContacts.toString())
                     .putString("display_name", restoredName)
+                    .putInt("profile_avatar", ProfileAvatars.valid(payload.optInt("avatar")))
                     .putString("send_epoch", epoch)
                     .putLong("sequence_reserved", 0)
                     .commit())
@@ -803,34 +866,48 @@ public final class CryptoManager {
     private synchronized String importBundle(String bundle) {
         try {
             String[] parts = bundle.substring("offgrid5:".length()).split("\\.", -1);
-            if ((parts.length != 3 && parts.length != 4)
+            boolean profile = parts.length == 5;
+            if ((parts.length < 3 || parts.length > 5)
                     || parts[0].length() != 87
                     || parts[1].length() != 87
                     || parts[parts.length - 1].length() > 104
-                    || (parts.length == 4 && parts[2].length() > 214)) return null;
+                    || (parts.length >= 4 && parts[2].length() > 214)) return null;
             ECPublicKey signing = decodePublicKey(Base64.decode(parts[0], B64_FLAGS));
             decodePublicKey(Base64.decode(parts[1], B64_FLAGS));
             String signed = parts[0] + "." + parts[1];
             String name = "";
-            if (parts.length == 4) {
+            if (parts.length >= 4) {
                 byte[] rawName = Base64.decode(parts[2], B64_FLAGS);
                 name = normalizeNickname(new String(rawName, StandardCharsets.UTF_8));
-                if (name.isEmpty()
+                if ((!profile && name.isEmpty())
                         || name.codePoints().anyMatch(c -> Character.getType(c) == Character.FORMAT)
                         || !Base64.encodeToString(name.getBytes(StandardCharsets.UTF_8), B64_FLAGS)
                                 .equals(parts[2])) return null;
                 signed += "." + parts[2];
             }
+            int avatar = 0;
+            if (profile) {
+                if (!parts[3].matches("[0-6]")) return null;
+                avatar = Integer.parseInt(parts[3]);
+                signed += "." + parts[3];
+            }
             java.security.Signature verify = java.security.Signature.getInstance("SHA256withECDSA");
             verify.initVerify(signing);
             verify.update(
-                    ((parts.length == 4 ? "offgrid-contact-name-v1|" : "offgrid-contact-v5|")
+                    ((profile
+                                            ? "offgrid-contact-profile-v1|"
+                                            : parts.length == 4
+                                                    ? "offgrid-contact-name-v1|"
+                                                    : "offgrid-contact-v5|")
                                     + signed)
                             .getBytes(StandardCharsets.UTF_8));
             if (!verify.verify(Base64.decode(parts[parts.length - 1], B64_FLAGS))) return null;
             String id = deriveId(Base64.decode(parts[0], B64_FLAGS));
             if (!registerAgreement(id, parts[0], parts[1], true)) return null;
-            if (contacts.get(id).nickname.isEmpty() && !name.isEmpty()) setNickname(id, name);
+            ContactRecord record = contacts.get(id);
+            if (profile || !name.isEmpty()) record.sharedName = name;
+            if (profile) record.avatar = avatar;
+            persistContacts();
             return id;
         } catch (GeneralSecurityException | IllegalArgumentException bad) {
             return null;
@@ -977,6 +1054,8 @@ public final class CryptoManager {
                     record.verified =
                             record.agreementB64 != null && o.optBoolean("verified", false);
                     record.nickname = normalizeNickname(o.optString("nickname", ""));
+                    record.sharedName = normalizeNickname(o.optString("sharedName", ""));
+                    record.avatar = ProfileAvatars.valid(o.optInt("avatar"));
                     contacts.put(id, record);
                 }
             }
@@ -995,6 +1074,8 @@ public final class CryptoManager {
                 o.put("m", e.getValue().manual);
                 o.put("verified", e.getValue().verified);
                 o.put("nickname", e.getValue().nickname);
+                o.put("sharedName", e.getValue().sharedName);
+                o.put("avatar", e.getValue().avatar);
                 o.put("t", e.getValue().addedAt);
                 root.put(e.getKey(), o);
             }

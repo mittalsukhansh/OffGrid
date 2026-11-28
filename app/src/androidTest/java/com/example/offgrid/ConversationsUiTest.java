@@ -27,6 +27,7 @@ public class ConversationsUiTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         CryptoManager crypto = CryptoManager.getInstance(context);
         String previous = crypto.displayName();
+        int previousAvatar = crypto.profileAvatar();
         context.getSharedPreferences("offgrid_identity", 0).edit().remove("display_name").commit();
         try (ActivityScenario<MainActivity> scenario =
                 ActivityScenario.launch(MainActivity.class)) {
@@ -34,9 +35,14 @@ public class ConversationsUiTest {
             onView(withText("Save name")).perform(click());
             assertEquals("Trail teammate", crypto.displayName());
             onView(withId(R.id.contactButton)).perform(click());
-            onView(withText(containsString("Name: Trail teammate"))).check(matches(isDisplayed()));
+            onView(withText("Trail teammate")).check(matches(isDisplayed()));
+            onView(withText("Choose avatar")).perform(scrollTo(), click());
+            onView(withContentDescription("Fox")).perform(click());
+            onView(withText("Save avatar")).perform(click());
+            assertEquals(1, crypto.profileAvatar());
             onView(withText("Close")).perform(click());
         } finally {
+            crypto.setProfileAvatar(previousAvatar);
             if (!previous.isEmpty()) crypto.setDisplayName(previous);
         }
     }
@@ -51,38 +57,45 @@ public class ConversationsUiTest {
         String token = UUID.randomUUID().toString().substring(0, 8);
         MeshMessage first = save(store, alice, me, "Alice only " + token);
         MeshMessage second = save(store, bob, me, "Bob only " + token);
+        CryptoManager.getInstance(context).setNickname(alice, "Alice");
+        CryptoManager.getInstance(context).setNickname(bob, "Bob");
         try (ActivityScenario<MainActivity> scenario =
                 ActivityScenario.launch(MainActivity.class)) {
             eventually(() ->
-                    onData(
-                                    allOf(
-                                            instanceOf(CharSequence.class),
-                                            hasToString(
-                                                    containsString(
-                                                            CryptoManager.formatId(alice, 8)))))
+                    onView(allOf(withId(R.id.conversationLabel), withText("Alice")))
+                            .check(matches(isDisplayed())));
+            eventually(() ->
+                    onView(allOf(withId(R.id.conversationPreview), withText("Alice only " + token)))
+                            .check(matches(isDisplayed())));
+            onView(withId(R.id.targetBar)).check(matches(withEffectiveVisibility(Visibility.GONE)));
+            eventually(() ->
+                    onData(conversation(alice))
                             .inAdapterView(withId(R.id.conversationList))
                             .perform(click()));
-            eventually(() -> onView(withText("Alice only " + token)).check(matches(isDisplayed())));
-            onView(withText("Bob only " + token)).check(doesNotExist());
+            eventually(() ->
+                    onView(allOf(withId(R.id.messageText), withText("Alice only " + token)))
+                            .check(matches(isDisplayed())));
+            onView(allOf(withId(R.id.messageText), withText("Bob only " + token)))
+                    .check(doesNotExist());
             onView(withId(R.id.hopText)).check(matches(withText(startsWith("TTL "))));
             onView(withId(R.id.sendButton)).check(matches(withContentDescription("Send message")));
             eventually(() -> assertTrue(store.dao().chat(first.getMessageId()).read));
             assertFalse(store.dao().chat(second.getMessageId()).read);
             scenario.recreate();
-            eventually(() -> onView(withText("Alice only " + token)).check(matches(isDisplayed())));
+            eventually(() ->
+                    onView(allOf(withId(R.id.messageText), withText("Alice only " + token)))
+                            .check(matches(isDisplayed())));
             androidx.test.espresso.Espresso.pressBack();
             eventually(() -> onView(withId(R.id.conversationList)).check(matches(isDisplayed())));
             eventually(() ->
-                    onData(
-                                    allOf(
-                                            instanceOf(CharSequence.class),
-                                            hasToString(
-                                                    containsString(
-                                                            CryptoManager.formatId(bob, 8)))))
+                    onData(conversation(bob))
                             .inAdapterView(withId(R.id.conversationList))
                             .perform(click()));
-            eventually(() -> onView(withText("Bob only " + token)).check(matches(isDisplayed())));
-            onView(withText("Alice only " + token)).check(doesNotExist());
+            eventually(() ->
+                    onView(allOf(withId(R.id.messageText), withText("Bob only " + token)))
+                            .check(matches(isDisplayed())));
+            onView(allOf(withId(R.id.messageText), withText("Alice only " + token)))
+                    .check(doesNotExist());
             onView(withId(R.id.diagnosticsButton)).perform(click());
             eventually(() ->
                     onView(withText(containsString("Mesh stopped. Start the mesh to inspect")))
@@ -92,6 +105,8 @@ public class ConversationsUiTest {
             onView(withText("Find nearby OffGrid phones")).check(matches(isDisplayed()));
             onView(withText("Close")).perform(click());
         } finally {
+            CryptoManager.getInstance(context).setNickname(alice, "");
+            CryptoManager.getInstance(context).setNickname(bob, "");
             store.database
                     .getOpenHelper()
                     .getWritableDatabase()
@@ -135,12 +150,7 @@ public class ConversationsUiTest {
         try (ActivityScenario<MainActivity> scenario =
                 ActivityScenario.launch(MainActivity.class)) {
             eventually(() ->
-                    onData(
-                                    allOf(
-                                            instanceOf(CharSequence.class),
-                                            hasToString(
-                                                    containsString(
-                                                            CryptoManager.formatId(target, 8)))))
+                    onData(conversation(target))
                             .inAdapterView(withId(R.id.conversationList))
                             .perform(click()));
             eventually(() -> onView(withId(R.id.transferProgress)).check(matches(isDisplayed())));
@@ -176,6 +186,21 @@ public class ConversationsUiTest {
                         .execSQL("DELETE FROM messages WHERE id = ?", new Object[] {record.id});
             });
         }
+    }
+
+    private static org.hamcrest.Matcher<Object> conversation(String id) {
+        return new org.hamcrest.TypeSafeMatcher<Object>() {
+            @Override
+            public boolean matchesSafely(Object row) {
+                return row instanceof ConversationSummary
+                        && id.equals(((ConversationSummary) row).conversationId);
+            }
+
+            @Override
+            public void describeTo(org.hamcrest.Description description) {
+                description.appendText("matching conversation");
+            }
+        };
     }
 
     private MeshMessage save(MessageStore store, String sender, String me, String text)

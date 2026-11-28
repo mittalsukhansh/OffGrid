@@ -157,17 +157,21 @@ public interface MessageDao {
     LiveData<List<ChatRecord>> observeConversation(String conversation);
 
     @Query(
-            "SELECT conversationId, MAX(displayTimeMs) AS lastTime, SUM(CASE WHEN outgoing = 0 AND"
-                    + " `read` = 0 AND status NOT IN ('UNSENT', 'RECEIVING') THEN 1 ELSE 0 END) AS"
-                    + " unread FROM messages GROUP BY conversationId ORDER BY lastTime DESC,"
-                    + " conversationId")
+            "SELECT conversationId, MAX(displayTimeMs) AS lastTime, (SELECT recent.id FROM messages"
+                + " recent WHERE recent.conversationId = thread.conversationId ORDER BY"
+                + " recent.displayTimeMs DESC, recent.id DESC LIMIT 1) AS lastId, SUM(CASE WHEN"
+                + " outgoing = 0 AND `read` = 0 AND status NOT IN ('UNSENT', 'RECEIVING') THEN 1"
+                + " ELSE 0 END) AS unread FROM messages thread GROUP BY conversationId ORDER BY"
+                + " lastTime DESC, conversationId")
     LiveData<List<ConversationSummary>> observeConversations();
 
     @Query(
-            "SELECT conversationId, MAX(displayTimeMs) AS lastTime, SUM(CASE WHEN outgoing = 0 AND"
-                    + " `read` = 0 AND status NOT IN ('UNSENT', 'RECEIVING') THEN 1 ELSE 0 END) AS"
-                    + " unread FROM messages GROUP BY conversationId ORDER BY lastTime DESC,"
-                    + " conversationId")
+            "SELECT conversationId, MAX(displayTimeMs) AS lastTime, (SELECT recent.id FROM messages"
+                + " recent WHERE recent.conversationId = thread.conversationId ORDER BY"
+                + " recent.displayTimeMs DESC, recent.id DESC LIMIT 1) AS lastId, SUM(CASE WHEN"
+                + " outgoing = 0 AND `read` = 0 AND status NOT IN ('UNSENT', 'RECEIVING') THEN 1"
+                + " ELSE 0 END) AS unread FROM messages thread GROUP BY conversationId ORDER BY"
+                + " lastTime DESC, conversationId")
     List<ConversationSummary> conversations();
 
     @Query(
