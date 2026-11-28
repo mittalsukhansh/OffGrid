@@ -661,10 +661,28 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Signed build and live emulator checks. WhatsApp share behavior, picker behavior and radio recovery on physical phones. Archive limit is 24 MiB. Restore needs a matching identity and empty destination. Tapping the contact URL opens the project page. Offline session encryption work remains separate.
 - **Sources:** This change. README.md, RELEASE_NOTES_1.1.6.md, docs/SESSION_PROTOCOL_REVIEW.md and scripts/session-prototype.py.
 
+## D072 — 2026-11-28 UTC — Stage signed 1.1.6 experimental update
+
+- **Status:** Signed artifacts prepared. Hosted source and upgrade checks gate publication.
+- **Work:** Stage signed code 116 APK and test fixture with the published code 115 baseline and matching fixture. Keep the APKs on the temporary release branch. The public manifest names the source and checksums.
+- **Decision / reason:** Keep the persistent signing identity and verify an update over the actual previous release.
+- **Validation / evidence:** Signed build, lint and fixture compilation passed. APK signature, application ID, version and embedded source verified locally. Signing history audit checked 728 blobs and found zero issues.
+- **Open items:** Hosted source run 46144783493, signed emulator upgrade and independent public download check.
+- **Sources:** This staging change. D071 and source 36d210e670fca10b31ab687749e9d45d17d9bca3.
+
+## D073 — 2026-11-28 UTC — Publish signed 1.1.6 update
+
+- **Status:** Published and independently verified.
+- **Work:** Publish v1.1.6 experimental and archive the public evidence. Update the README download and remove the temporary release branch.
+- **Decision / reason:** Preserve identity and history across a signed in-place upgrade of the published previous release.
+- **Validation / evidence:** Hosted run 46144783493 passed Android and host checks. Signed run 46145276686 passed the 1.1.5→1.1.6 upgrade. The public download matched the certificate, version, source and SHA-256 678e065aed380118ce274c5309184e3848254112cfc49160a39d549a4608fbc0.
+- **Open items:** Physical WhatsApp, picker and radio recovery tests. Offline session integration, upstream permission and the earlier owner items remain open.
+- **Sources:** This change. D071–D072, docs/audits/release-1.1.6/README.md and https://github.com/mittalsukhansh/OffGrid/releases/tag/v1.1.6.
+
 ## Template for the next work set
 
 ```markdown
-## D072 — YYYY-MM-DD HH:MM UTC — Short title
+## D074 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

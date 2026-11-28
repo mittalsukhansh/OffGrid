@@ -1,0 +1,17 @@
+{
+  "schema": 2,
+  "version": "1.1.6-experimental",
+  "versionCode": 116,
+  "tag": "v1.1.6",
+  "baselineVersion": "1.1.5-experimental",
+  "baselineVersionCode": 115,
+  "sourceCommit": "36d210e670fca10b31ab687749e9d45d17d9bca3",
+  "baselineSource": "cbbfab3e50eae095607c83a14ddfc1d3cef9475e",
+  "publish": true,
+  "sha256": {
+    "baseline-test.apk": "8a281d24bf07c2808ae43f3400f16b0004f254a2e438ca0f96c78ac8be38135f",
+    "baseline.apk": "f76a64d491e5d8e77032875f4b711251b0336b2ddf6941c8b59c4307a038db50",
+    "offgrid-1.1.6-experimental.apk": "678e065aed380118ce274c5309184e3848254112cfc49160a39d549a4608fbc0",
+    "upgrade-test.apk": "4431b9a26fdb5ec6c4eda7928eee473a8a894c5ca769303c0c74cdbdd1b40e0d"
+  }
+}
