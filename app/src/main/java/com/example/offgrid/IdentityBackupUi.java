@@ -31,10 +31,12 @@ final class IdentityBackupUi implements AutoCloseable {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ActivityResultLauncher<String> create;
     private final ActivityResultLauncher<String[]> open;
+    private final boolean chatArchive;
 
-    IdentityBackupUi(AppCompatActivity activity, BooleanSupplier stopped) {
+    IdentityBackupUi(AppCompatActivity activity, BooleanSupplier stopped, boolean chatArchive) {
         this.activity = activity;
         this.stopped = stopped;
+        this.chatArchive = chatArchive;
         create =
                 activity.registerForActivityResult(
                         new ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -51,20 +53,29 @@ final class IdentityBackupUi implements AutoCloseable {
 
     void show() {
         new AlertDialog.Builder(activity)
-                .setTitle("Identity backup")
+                .setTitle(chatArchive ? "Chat and media backup" : "Identity backup")
                 .setMessage(
-                        "Save identity keys, contacts, nicknames and verification status with a"
-                            + " strong passphrase. Chat history and files are not included. Anyone"
-                            + " with the backup and passphrase can impersonate you. Restore on an"
-                            + " empty installation with mesh stopped, then stop using the old"
-                            + " installation; concurrent copies are unsupported.")
+                        chatArchive
+                                ? "Save chats and available files with a passphrase. Restore your"
+                                      + " matching identity first, then restore chats with the mesh"
+                                      + " stopped and empty history. Pending transfers are archived"
+                                      + " as history."
+                                : "Save identity keys, contacts, nicknames and verification status"
+                                      + " with a strong passphrase. Chat history and files are not"
+                                      + " included. Anyone with the backup and passphrase can"
+                                      + " impersonate you. Restore on an empty installation with"
+                                      + " mesh stopped, then stop using the old installation;"
+                                      + " concurrent copies are unsupported.")
                 .setPositiveButton(
-                        "Export encrypted backup", (d, w) -> create.launch("offgrid-identity.ogb"))
+                        "Export encrypted backup",
+                        (d, w) ->
+                                create.launch(
+                                        chatArchive ? "offgrid-chats.ogc" : "offgrid-identity.ogb"))
                 .setNeutralButton(
                         "Restore backup",
                         (d, w) -> {
                             if (!stopped.getAsBoolean()) {
-                                message("Stop mesh before restoring identity");
+                                message("Stop mesh before restoring a backup");
                                 return;
                             }
                             open.launch(new String[] {"application/octet-stream", "*/*"});
@@ -80,11 +91,10 @@ final class IdentityBackupUi implements AutoCloseable {
                 new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(1024)});
         AlertDialog dialog =
                 new AlertDialog.Builder(activity)
-                        .setTitle(restoring ? "Restore identity" : "Encrypt identity backup")
+                        .setTitle(restoring ? "Restore encrypted backup" : "Encrypt backup")
                         .setMessage(
                                 "Use a passphrase of at least 12 characters. Keep it separately; it"
-                                    + " cannot be recovered. Restoring replaces this installation's"
-                                    + " identity and contacts. History must be empty.")
+                                        + " cannot be recovered. Restore requires empty history.")
                         .setView(input)
                         .setPositiveButton(restoring ? "Restore" : "Export", null)
                         .setNegativeButton("Cancel", null)
@@ -113,7 +123,7 @@ final class IdentityBackupUi implements AutoCloseable {
                                             throw new IllegalStateException("Stop mesh first");
                                         MessageStore store = MessageStore.get(activity);
                                         if (!store.dao().history().isEmpty()
-                                                || !store.dao().pending().isEmpty())
+                                                || store.hasAnyPending())
                                             throw new IllegalStateException(
                                                     "Restore requires an empty installation;"
                                                             + " existing history was preserved");
@@ -127,22 +137,33 @@ final class IdentityBackupUi implements AutoCloseable {
                                             byte[] block = new byte[4096];
                                             int count;
                                             while ((count = in.read(block)) != -1) {
-                                                if (bytes.size() + count > IdentityBackup.MAX_BYTES)
+                                                if (bytes.size() + count
+                                                        > (chatArchive
+                                                                ? ChatBackup.MAX_BYTES
+                                                                : IdentityBackup.MAX_BYTES))
                                                     throw new java.io.IOException(
                                                             "Backup too large");
                                                 bytes.write(block, 0, count);
                                             }
                                             data = bytes.toByteArray();
                                         }
-                                        CryptoManager.getInstance(activity)
-                                                .restoreIdentity(data, passphrase);
+                                        CryptoManager crypto = CryptoManager.getInstance(activity);
+                                        if (chatArchive)
+                                            ChatBackup.restoreArchive(
+                                                    store, crypto.getLocalId(), data, passphrase);
+                                        else crypto.restoreIdentity(data, passphrase);
                                         activity.runOnUiThread(() -> {
                                             if (!activity.isDestroyed()) activity.recreate();
                                         });
                                     } else {
+                                        CryptoManager crypto = CryptoManager.getInstance(activity);
                                         data =
-                                                CryptoManager.getInstance(activity)
-                                                        .exportIdentity(passphrase);
+                                                chatArchive
+                                                        ? ChatBackup.exportArchive(
+                                                                MessageStore.get(activity),
+                                                                crypto.getLocalId(),
+                                                                passphrase)
+                                                        : crypto.exportIdentity(passphrase);
                                         try (OutputStream out =
                                                 activity.getContentResolver()
                                                         .openOutputStream(uri, "wt")) {
@@ -153,9 +174,11 @@ final class IdentityBackupUi implements AutoCloseable {
                                     }
                                     message(
                                             restoring
-                                                    ? "Identity restored. Stop using the old"
-                                                            + " installation."
-                                                    : "Encrypted identity backup saved");
+                                                    ? chatArchive
+                                                            ? "Chat history restored"
+                                                            : "Identity restored. Stop using the"
+                                                                  + " old installation."
+                                                    : "Encrypted backup saved");
                                 } catch (Exception failure) {
                                     message(
                                             restoring

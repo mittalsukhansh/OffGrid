@@ -2,10 +2,12 @@ package com.example.offgrid;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Arrays;
+
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -21,13 +23,21 @@ public final class StorageCipher {
         store.load(null);
         if (!store.containsAlias(ALIAS)) {
             KeyGenerator generator = KeyGenerator.getInstance("AES", "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+            generator.init(
+                    new KeyGenParameterSpec.Builder(
+                                    ALIAS,
+                                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                            .setKeySize(256)
+                            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                            .build());
             generator.generateKey();
         }
         key = (SecretKey) store.getKey(ALIAS, null);
+    }
+
+    StorageCipher(SecretKey key) {
+        this.key = key;
     }
 
     public byte[] encrypt(String context, byte[] plaintext) throws GeneralSecurityException {
@@ -47,7 +57,9 @@ public final class StorageCipher {
             throw new GeneralSecurityException("Unsupported or corrupt stored message");
         }
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key,
+        cipher.init(
+                Cipher.DECRYPT_MODE,
+                key,
                 new GCMParameterSpec(128, Arrays.copyOfRange(encrypted, 1, 13)));
         cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
         return cipher.doFinal(encrypted, 13, encrypted.length - 13);

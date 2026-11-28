@@ -39,8 +39,8 @@ android {
         applicationId = "io.github.mittalsukhansh.offgrid"
         minSdk = 26
         targetSdk = 37
-        versionCode = 115
-        versionName = "1.1.5-experimental"
+        versionCode = 116
+        versionName = "1.1.6-experimental"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {

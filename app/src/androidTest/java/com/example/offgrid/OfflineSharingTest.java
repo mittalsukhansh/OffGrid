@@ -695,6 +695,102 @@ public class OfflineSharingTest {
         assertNotEquals(row.id, a.store.dao().activeMedia().get(0).id);
     }
 
+    @Test
+    public void contactLinkAndPrivacyPolicyUseSignedIdentity() throws Exception {
+        assertEquals(
+                c.crypto.getLocalId(),
+                a.crypto.importContact(ContactLink.encode(c.crypto.getContactString())));
+        assertNull(a.crypto.importContact("https://github.com/mittalsukhansh/OffGrid#contact=bad"));
+        long now = System.currentTimeMillis();
+        MeshMessage packet = a.protocol.privateMessage(c.crypto.getLocalId(), "blocked", now).wire;
+        c.crypto.setBlocked(a.crypto.getLocalId(), true);
+        assertSame(MeshProtocol.Incoming.IGNORED, c.receive(a, packet));
+        c.reloadIdentity();
+        assertTrue(c.crypto.isBlocked(a.crypto.getLocalId()));
+        c.reopen();
+        c.crypto.setBlocked(a.crypto.getLocalId(), false);
+        assertNotNull(c.receive(a, packet).display);
+
+        // D has its own identity, but was never manually added by C.
+        Peer d = new Peer("D");
+        try {
+            d.crypto.importContact(c.crypto.getContactString());
+            c.crypto.setContactsOnly(true);
+            MeshMessage announce = d.protocol.announcement();
+            assertNotNull(c.receive(d, announce).wire);
+            assertEquals(0, c.crypto.replayPriority(d.crypto.getLocalId()));
+            MeshMessage unknown =
+                    d.protocol.privateMessage(c.crypto.getLocalId(), "unknown", now).wire;
+            assertSame(MeshProtocol.Incoming.IGNORED, c.receive(d, unknown));
+            assertSame(
+                    MeshProtocol.Incoming.IGNORED,
+                    c.receive(d, d.protocol.publicMessage("unknown public").wire));
+            MeshMessage query =
+                    d.crypto.control(
+                            c.crypto.getLocalId(),
+                            new JSONObject()
+                                    .put("kind", "media_query")
+                                    .put("mid", MeshMessage.newId(d.crypto.getLocalId()))
+                                    .toString());
+            assertSame(MeshProtocol.Incoming.IGNORED, c.receive(d, query));
+            c.crypto.importContact(d.crypto.getContactString());
+            assertNotNull(c.receive(d, unknown).display);
+        } finally {
+            d.db.close();
+            context.deleteDatabase(d.name);
+        }
+    }
+
+    @Test
+    public void chatArchiveRestoresWithDifferentStorageKeyAndKeepsQueuesEmpty() throws Exception {
+        byte[] image = photo();
+        MediaRecord original = offer(image, "image/jpeg");
+        MeshMessage removed = text();
+        a.actions.unsend(removed.getMessageId(), System.currentTimeMillis());
+        char[] passphrase = "an offline test passphrase".toCharArray();
+        byte[] archive = ChatBackup.exportArchive(a.store, a.crypto.getLocalId(), passphrase);
+        MessageDatabase db = Room.inMemoryDatabaseBuilder(context, MessageDatabase.class).build();
+        try {
+            javax.crypto.KeyGenerator keys = javax.crypto.KeyGenerator.getInstance("AES");
+            keys.init(256);
+            MessageStore restored = new MessageStore(db, new StorageCipher(keys.generateKey()));
+            assertThrows(
+                    Exception.class,
+                    () ->
+                            ChatBackup.restoreArchive(
+                                    restored, c.crypto.getLocalId(), archive, passphrase));
+            byte[] tampered = archive.clone();
+            tampered[tampered.length - 1] ^= 1;
+            assertThrows(
+                    Exception.class,
+                    () ->
+                            ChatBackup.restoreArchive(
+                                    restored, a.crypto.getLocalId(), tampered, passphrase));
+            assertTrue(restored.dao().history().isEmpty());
+            ChatBackup.restoreArchive(restored, a.crypto.getLocalId(), archive, passphrase);
+            assertEquals("FAILED", restored.dao().chat(original.id).status);
+            assertEquals("UNSEND_EXPIRED", restored.dao().chat(removed.getMessageId()).status);
+            assertNotNull(restored.dao().withdrawal(removed.getMessageId()));
+            assertEquals(
+                    "Unsend requested",
+                    restored.decodeChat(restored.dao().chat(removed.getMessageId()))
+                            .message
+                            .getText());
+            assertArrayEquals(
+                    image, new PrivateActions(context, restored, a.crypto).attachment(original.id));
+            assertFalse(restored.hasAnyPending());
+            assertThrows(
+                    Exception.class,
+                    () ->
+                            ChatBackup.restoreArchive(
+                                    restored, a.crypto.getLocalId(), archive, passphrase));
+            assertEquals(2, restored.dao().history().size());
+        } finally {
+            db.close();
+            Arrays.fill(passphrase, '\0');
+        }
+    }
+
     private final class Peer {
         final String name, label;
         CryptoManager crypto;

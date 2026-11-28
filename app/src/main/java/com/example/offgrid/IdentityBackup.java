@@ -18,6 +18,7 @@ public final class IdentityBackup {
     public static final int MAX_BYTES = 1024 * 1024;
     public static final int DEFAULT_LOG_N = 15;
     private static final int V1 = 0x4f474231, V2 = 0x4f474232;
+    static final int CHAT_MAGIC = 0x4f474331;
     private static final int HEADER_V1 = 32, HEADER_V2 = 40;
 
     private IdentityBackup() {}
@@ -29,13 +30,18 @@ public final class IdentityBackup {
     /** logN=15..17 permits future measured cost increases without changing the file format. */
     public static byte[] encrypt(byte[] plain, char[] password, int logN)
             throws GeneralSecurityException {
+        return encryptEnvelope(plain, password, logN, V2, MAX_BYTES);
+    }
+
+    static byte[] encryptEnvelope(byte[] plain, char[] password, int logN, int magic, int max)
+            throws GeneralSecurityException {
         parameters(logN, 8, 1);
-        if (plain.length == 0 || plain.length > MAX_BYTES - HEADER_V2 - 16)
+        if (plain.length == 0 || plain.length > max - HEADER_V2 - 16)
             throw new GeneralSecurityException("Invalid backup size");
         byte[] header = new byte[HEADER_V2];
         new SecureRandom().nextBytes(header);
         ByteBuffer.wrap(header)
-                .putInt(V2)
+                .putInt(magic)
                 .put((byte) 1)
                 .put((byte) logN)
                 .putShort((short) 8)
@@ -45,14 +51,19 @@ public final class IdentityBackup {
     }
 
     public static byte[] decrypt(byte[] backup, char[] password) throws GeneralSecurityException {
-        if (backup.length < HEADER_V1 + 17 || backup.length > MAX_BYTES)
+        return decryptEnvelope(backup, password, V2, MAX_BYTES);
+    }
+
+    static byte[] decryptEnvelope(byte[] backup, char[] password, int expectedMagic, int max)
+            throws GeneralSecurityException {
+        if (backup.length < HEADER_V1 + 17 || backup.length > max)
             throw new GeneralSecurityException("Unsupported or oversized backup");
         int magic = ByteBuffer.wrap(backup).getInt(), length, logN, saltOffset;
-        if (magic == V1) {
+        if (magic == V1 && expectedMagic == V2) {
             length = HEADER_V1;
             logN = 15;
             saltOffset = 4;
-        } else if (magic == V2) {
+        } else if (magic == expectedMagic) {
             length = HEADER_V2;
             saltOffset = 12;
             if (backup.length < length + 17

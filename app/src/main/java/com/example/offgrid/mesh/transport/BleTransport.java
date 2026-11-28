@@ -62,6 +62,8 @@ public final class BleTransport implements MeshTransport {
     private final CocTransport coc;
     private boolean cocEnabled = true;
     private int radioGeneration;
+    private volatile int serverGeneration;
+    private long serverDeadline;
     private int advertisedPsm = -1;
     // Includes finished sessions awaiting delayed close, so stop() cannot leak GATT handles.
     private final Set<GattOutboundSession> liveSessions = new HashSet<>();
@@ -69,6 +71,8 @@ public final class BleTransport implements MeshTransport {
     private BluetoothAdapter adapter;
     private BluetoothLeScanner scanner;
     private BluetoothLeAdvertiser advertiser;
+    private ScanCallback scanCallback;
+    private AdvertiseCallback advertiseCallback;
     private volatile BluetoothGattServer gattServer;
     private volatile boolean meshActive;
     private boolean requested,
@@ -152,7 +156,7 @@ public final class BleTransport implements MeshTransport {
                 context,
                 radioReceiver,
                 new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
-                ContextCompat.RECEIVER_NOT_EXPORTED);
+                ContextCompat.RECEIVER_EXPORTED);
         registered = true;
         startRadios();
     }
@@ -227,10 +231,19 @@ public final class BleTransport implements MeshTransport {
     @Override
     public void maintain() {
         if (!requested) return;
-        codec.expire(SystemClock.elapsedRealtime());
+        long now = SystemClock.elapsedRealtime();
+        codec.expire(now);
+        if (meshActive && (!hasBlePermissions() || adapter == null || !adapter.isEnabled())) {
+            stopRadios();
+            return;
+        }
         if (!meshActive) {
             startRadios();
             return;
+        }
+        if (!serverReady && now >= serverDeadline) {
+            closeGattServer();
+            openGattServer();
         }
         if (cocEnabled) {
             int before = coc.psm();
@@ -373,9 +386,9 @@ public final class BleTransport implements MeshTransport {
                                     BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
                     runOnMesh(() -> {
                         if (!requested) return;
-                        if (state == BluetoothAdapter.STATE_ON) startRadios();
-                        else if (state == BluetoothAdapter.STATE_OFF
-                                || state == BluetoothAdapter.STATE_TURNING_OFF) stopRadios();
+                        if (state == BluetoothAdapter.STATE_ON
+                                || state == BluetoothAdapter.STATE_OFF
+                                || state == BluetoothAdapter.STATE_TURNING_OFF) maintain();
                     });
                 }
             };
@@ -383,8 +396,10 @@ public final class BleTransport implements MeshTransport {
     private void openGattServer() {
         BluetoothManager manager =
                 (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
+        serverDeadline = SystemClock.elapsedRealtime() + 10_000;
+        int generation = ++serverGeneration;
         try {
-            gattServer = manager.openGattServer(context, gattServerCallback);
+            gattServer = manager.openGattServer(context, serverCallback(generation));
         } catch (RuntimeException e) {
             Log.e(TAG, "openGattServer failed", e);
         }
@@ -399,13 +414,17 @@ public final class BleTransport implements MeshTransport {
                         MESSAGE_CHAR_UUID,
                         BluetoothGattCharacteristic.PROPERTY_WRITE,
                         BluetoothGattCharacteristic.PERMISSION_WRITE));
-        if (!gattServer.addService(service)) {
+        try {
+            if (!gattServer.addService(service))
+                reportError("Could not register the mesh GATT service");
+        } catch (RuntimeException e) {
             reportError("Could not register the mesh GATT service");
         }
         // Advertising starts from onServiceAdded().
     }
 
     private void closeGattServer() {
+        serverGeneration++;
         BluetoothGattServer server = gattServer;
         gattServer = null;
         serverReady = false;
@@ -419,70 +438,75 @@ public final class BleTransport implements MeshTransport {
         }
     }
 
-    private final BluetoothGattServerCallback gattServerCallback =
-            new BluetoothGattServerCallback() {
+    private BluetoothGattServerCallback serverCallback(int generation) {
+        return new BluetoothGattServerCallback() {
 
-                @Override
-                public void onServiceAdded(int status, BluetoothGattService service) {
+            @Override
+            public void onServiceAdded(int status, BluetoothGattService service) {
+                runOnMesh(() -> {
+                    if (!meshActive || generation != serverGeneration) return;
+                    if (status == BluetoothGatt.GATT_SUCCESS) {
+                        serverReady = true;
+                        startAdvertising();
+                    } else {
+                        reportError("GATT service registration failed (status " + status + ")");
+                    }
+                });
+            }
+
+            @Override
+            public void onConnectionStateChange(BluetoothDevice device, int status, int newState) {
+                if (newState == BluetoothGatt.STATE_DISCONNECTED) {
+                    final String address = device.getAddress();
                     runOnMesh(() -> {
-                        if (!meshActive) return;
-                        if (status == BluetoothGatt.GATT_SUCCESS) {
-                            serverReady = true;
-                            startAdvertising();
-                        } else {
-                            reportError("GATT service registration failed (status " + status + ")");
-                        }
+                        if (generation == serverGeneration) codec.disconnect(address);
                     });
                 }
+            }
 
-                @Override
-                public void onConnectionStateChange(
-                        BluetoothDevice device, int status, int newState) {
-                    if (newState == BluetoothGatt.STATE_DISCONNECTED) {
-                        final String address = device.getAddress();
-                        runOnMesh(() -> codec.disconnect(address)); // drop half-received data
+            @Override
+            public void onCharacteristicWriteRequest(
+                    BluetoothDevice device,
+                    int requestId,
+                    BluetoothGattCharacteristic characteristic,
+                    boolean preparedWrite,
+                    boolean responseNeeded,
+                    int offset,
+                    byte[] value) {
+                if (generation != serverGeneration) return;
+                boolean valid =
+                        MESSAGE_CHAR_UUID.equals(characteristic.getUuid())
+                                && !preparedWrite
+                                && offset == 0
+                                && value != null
+                                && value.length > 1
+                                && value.length <= 512
+                                && meshActive
+                                && floodGuard.allowFrame(device.getAddress());
+
+                BluetoothGattServer server = gattServer;
+                if (responseNeeded && server != null) {
+                    try {
+                        server.sendResponse(
+                                device,
+                                requestId,
+                                valid ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE,
+                                offset,
+                                null);
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "sendResponse failed", e);
                     }
                 }
-
-                @Override
-                public void onCharacteristicWriteRequest(
-                        BluetoothDevice device,
-                        int requestId,
-                        BluetoothGattCharacteristic characteristic,
-                        boolean preparedWrite,
-                        boolean responseNeeded,
-                        int offset,
-                        byte[] value) {
-                    boolean valid =
-                            MESSAGE_CHAR_UUID.equals(characteristic.getUuid())
-                                    && !preparedWrite
-                                    && offset == 0
-                                    && value != null
-                                    && value.length > 1
-                                    && value.length <= 512
-                                    && meshActive
-                                    && floodGuard.allowFrame(device.getAddress());
-
-                    BluetoothGattServer server = gattServer;
-                    if (responseNeeded && server != null) {
-                        try {
-                            server.sendResponse(
-                                    device,
-                                    requestId,
-                                    valid ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE,
-                                    offset,
-                                    null);
-                        } catch (RuntimeException e) {
-                            Log.w(TAG, "sendResponse failed", e);
-                        }
-                    }
-                    if (valid) {
-                        final String address = device.getAddress();
-                        final byte[] frame = value.clone();
-                        meshHandler.post(() -> acceptFrame(address, frame));
-                    }
+                if (valid) {
+                    final String address = device.getAddress();
+                    final byte[] frame = value.clone();
+                    meshHandler.post(() -> {
+                        if (generation == serverGeneration) acceptFrame(address, frame);
+                    });
                 }
-            };
+            }
+        };
+    }
 
     private void startAdvertising() {
         if (advertising || advertisingUnsupported || adapter == null || !serverReady) return;
@@ -515,6 +539,7 @@ public final class BleTransport implements MeshTransport {
                 response.addServiceData(
                         new ParcelUuid(SERVICE_UUID), CocAdvertisement.encode(coc.psm()));
             advertisedPsm = cocEnabled ? coc.psm() : -1;
+            advertiseCallback = newAdvertiseCallback();
             advertiser.startAdvertising(settings, data, response.build(), advertiseCallback);
         } catch (RuntimeException e) {
             advertising = false;
@@ -532,6 +557,7 @@ public final class BleTransport implements MeshTransport {
             }
         }
         advertising = false;
+        advertiseCallback = null;
     }
 
     private void scheduleAdvertiseBackoff(long now) {
@@ -542,37 +568,39 @@ public final class BleTransport implements MeshTransport {
         nextAdvertiseAttemptAt = now + advertiseBackoffMs;
     }
 
-    private final AdvertiseCallback advertiseCallback =
-            new AdvertiseCallback() {
-                @Override
-                public void onStartSuccess(AdvertiseSettings settingsInEffect) {
-                    runOnMesh(() -> {
-                        advertiseBackoffMs = 0;
-                        Log.i(TAG, "Advertising started");
-                    });
-                }
+    private AdvertiseCallback newAdvertiseCallback() {
+        return new AdvertiseCallback() {
+            @Override
+            public void onStartSuccess(AdvertiseSettings settingsInEffect) {
+                runOnMesh(() -> {
+                    if (advertiseCallback != this) return;
+                    advertiseBackoffMs = 0;
+                    Log.i(TAG, "Advertising started");
+                });
+            }
 
-                @Override
-                public void onStartFailure(int errorCode) {
-                    runOnMesh(() -> {
-                        switch (errorCode) {
-                            case ADVERTISE_FAILED_ALREADY_STARTED:
-                                advertising = true;
-                                return;
-                            case ADVERTISE_FAILED_FEATURE_UNSUPPORTED:
-                                advertising = false;
-                                advertisingUnsupported = true;
-                                reportError(
-                                        "Bluetooth advertising is not supported on this device");
-                                return;
-                            default: // TOO_MANY_ADVERTISERS, INTERNAL_ERROR, DATA_TOO_LARGE
-                                advertising = false;
-                                scheduleAdvertiseBackoff(SystemClock.elapsedRealtime());
-                                Log.w(TAG, "Advertising failed, code " + errorCode);
-                        }
-                    });
-                }
-            };
+            @Override
+            public void onStartFailure(int errorCode) {
+                runOnMesh(() -> {
+                    if (advertiseCallback != this) return;
+                    switch (errorCode) {
+                        case ADVERTISE_FAILED_ALREADY_STARTED:
+                            advertising = true;
+                            return;
+                        case ADVERTISE_FAILED_FEATURE_UNSUPPORTED:
+                            advertising = false;
+                            advertisingUnsupported = true;
+                            reportError("Bluetooth advertising is not supported on this device");
+                            return;
+                        default: // TOO_MANY_ADVERTISERS, INTERNAL_ERROR, DATA_TOO_LARGE
+                            advertising = false;
+                            scheduleAdvertiseBackoff(SystemClock.elapsedRealtime());
+                            Log.w(TAG, "Advertising failed, code " + errorCode);
+                    }
+                });
+            }
+        };
+    }
 
     // ------------------------------------------------------------------
     // Scanning / peer discovery
@@ -595,6 +623,7 @@ public final class BleTransport implements MeshTransport {
                         .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                         .build();
         try {
+            scanCallback = newScanCallback();
             scanner.startScan(Collections.singletonList(filter), settings, scanCallback);
             scanning = true;
         } catch (RuntimeException e) {
@@ -612,6 +641,7 @@ public final class BleTransport implements MeshTransport {
             }
         }
         scanning = false;
+        scanCallback = null;
     }
 
     private void scheduleScanBackoff(long now) {
@@ -620,35 +650,37 @@ public final class BleTransport implements MeshTransport {
         nextScanAttemptAt = now + scanBackoffMs;
     }
 
-    private final ScanCallback scanCallback =
-            new ScanCallback() {
-                @Override
-                public void onScanResult(int callbackType, ScanResult result) {
-                    final BluetoothDevice device = result.getDevice();
-                    final int rssi = result.getRssi();
-                    runOnMesh(() -> {
-                        if (!meshActive) return;
-                        scanBackoffMs = 0;
-                        listener.onPeerSeen(device.getAddress(), rssi);
-                        if (cocEnabled && result.getScanRecord() != null) {
-                            int psm =
-                                    CocAdvertisement.decode(
-                                            result.getScanRecord()
-                                                    .getServiceData(new ParcelUuid(SERVICE_UUID)));
-                            if (psm > 0) coc.discovered(device.getAddress(), psm, rssi);
-                        }
-                    });
-                }
+    private ScanCallback newScanCallback() {
+        return new ScanCallback() {
+            @Override
+            public void onScanResult(int callbackType, ScanResult result) {
+                final BluetoothDevice device = result.getDevice();
+                final int rssi = result.getRssi();
+                runOnMesh(() -> {
+                    if (!meshActive || scanCallback != this) return;
+                    scanBackoffMs = 0;
+                    listener.onPeerSeen(device.getAddress(), rssi);
+                    if (cocEnabled && result.getScanRecord() != null) {
+                        int psm =
+                                CocAdvertisement.decode(
+                                        result.getScanRecord()
+                                                .getServiceData(new ParcelUuid(SERVICE_UUID)));
+                        if (psm > 0) coc.discovered(device.getAddress(), psm, rssi);
+                    }
+                });
+            }
 
-                @Override
-                public void onScanFailed(int errorCode) {
-                    runOnMesh(() -> {
-                        scanning = false;
-                        scheduleScanBackoff(SystemClock.elapsedRealtime());
-                        reportError("Bluetooth scan failed (code " + errorCode + "); retrying");
-                    });
-                }
-            };
+            @Override
+            public void onScanFailed(int errorCode) {
+                runOnMesh(() -> {
+                    if (scanCallback != this) return;
+                    scanning = false;
+                    scheduleScanBackoff(SystemClock.elapsedRealtime());
+                    reportError("Bluetooth scan failed (code " + errorCode + "); retrying");
+                });
+            }
+        };
+    }
 
     private void acceptFrame(String peer, byte[] frame) {
         if (!meshActive) return;

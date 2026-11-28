@@ -48,3 +48,17 @@ The concrete next artifact is a separate offline-prekey/session design and isola
 compatibility prototype, followed by external cryptographic review. No library
 binary, protocol bump, forward-secrecy claim or dependency audit result is introduced
 by this assessment. Physical BLE/Direct measurements remain the immediate field priority.
+
+## Isolated connected-session prototype
+
+Run `python3 scripts/session-prototype.py` with Python and OpenSSL. It uses
+TLS 1.3 over a local socket pair with X25519 key exchange, mutual authentication
+against out-of-band test certificates, and session tickets disabled. The harness
+exchanges data in both directions and checks that either side rejects an unexpected
+certificate. It generates temporary identities for each invocation.
+
+This models an interactive session between simultaneously reachable peers. A
+production integration still needs contact-key binding, a transport for the
+handshake, and tests on Android. Offline store-and-forward needs separate prekey
+and session-state design. The Android wire protocol continues to use its existing
+per-message encryption. The prototype has no app dependency or independent audit.

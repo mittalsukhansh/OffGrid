@@ -284,3 +284,24 @@ Chat and delivery receipts can proceed during the initial inventory exchange and
 ### Three-second queue turns (1.1.2)
 
 A stalled active packet yields after three seconds when an untried text/receipt is ready. The original stays queued for retry. Once every queued chat has had a first chance, retries may use normal native timeouts so two slow but working packets can finish. Newly queued chats still get a turn. Unsend/removal cancels an active original immediately; other connections remain available. Composer unlocking follows the durable database commit, independently of network delivery/history rendering. The three-second rule is a scheduling policy, not a delivery deadline or automatic failure. See [phone retest](TESTING.md#three-second-queue-and-unsend-retest-112) and [release evidence](docs/audits/release-1.1.2/README.md).
+
+### Sharing and privacy
+
+Open **My contact → Share link** and pick WhatsApp or another app from Android's
+share sheet. The recipient can copy the link into **Add contact**, or use Android's
+share sheet to send the link text to OffGrid. Tapping the link opens the project
+page in a browser. The signed contact bundle is in the URL fragment. Confirm the
+fingerprint separately when verifying the imported contact.
+
+The photo picker grants OffGrid access to the item you select. OffGrid uses that
+access while preparing the attachment. Under **My contact → Messaging privacy**,
+you can limit new messages to contacts you added and manage blocked identities.
+You can also block a sender from an incoming message or the contact menu. Existing
+history stays on the phone, and blocked senders can still reach other devices.
+
+**My contact → Chat and media backup** saves an encrypted archive of chats,
+available attachment files and withdrawal markers, up to 24 MiB. Keep an identity
+backup separately. Restore the matching identity first, then restore chats with
+the mesh stopped and the destination history empty. Restored history includes
+pending entries as historical records. Live queues, incomplete downloads, replay
+windows and messaging privacy settings are local to the original installation.

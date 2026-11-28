@@ -11,6 +11,7 @@ public final class CombinedTransport implements MeshTransport {
     private Listener listener;
     private Boolean reported;
     private boolean running;
+    private long generation;
 
     public CombinedTransport(MeshTransport ble, MeshTransport wifi) {
         this(ble, wifi, null);
@@ -29,25 +30,28 @@ public final class CombinedTransport implements MeshTransport {
         running = true;
         reported = null;
         active.clear();
+        generation++;
         for (Map.Entry<String, MeshTransport> child : children.entrySet())
-            child.getValue().start(child(child.getKey()));
+            child.getValue().start(child(child.getKey(), generation));
     }
 
-    private Listener child(String prefix) {
+    private Listener child(String prefix, long startedGeneration) {
         return new Listener() {
             @Override
             public void onPacket(String peer, byte[] packet) {
-                if (running) listener.onPacket(prefix + peer, packet);
+                if (running && generation == startedGeneration)
+                    listener.onPacket(prefix + peer, packet);
             }
 
             @Override
             public void onPeerSeen(String peer, int rssi) {
-                if (running) listener.onPeerSeen(prefix + peer, rssi);
+                if (running && generation == startedGeneration)
+                    listener.onPeerSeen(prefix + peer, rssi);
             }
 
             @Override
             public void onRadioState(boolean enabled) {
-                if (!running) return;
+                if (!running || generation != startedGeneration) return;
                 if (enabled) active.add(prefix);
                 else active.remove(prefix);
                 boolean any = !active.isEmpty();
@@ -59,7 +63,8 @@ public final class CombinedTransport implements MeshTransport {
 
             @Override
             public void onError(String error) {
-                if (running) listener.onError(prefix + " " + error);
+                if (running && generation == startedGeneration)
+                    listener.onError(prefix + " " + error);
             }
         };
     }

@@ -429,6 +429,8 @@ public final class MeshNode implements MeshTransport.Listener {
             events.onStatus("Mesh active");
         } else {
             relay.pause();
+            routes.clear();
+            inventory.clear();
             events.onStatus("Waiting for Bluetooth or local Wi-Fi");
         }
     }

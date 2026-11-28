@@ -233,6 +233,7 @@ public final class CryptoManager {
      */
     @Nullable
     public String importContact(@Nullable String contactString) {
+        contactString = ContactLink.decode(contactString);
         if (contactString == null || contactString.length() > 640) return null;
         if (contactString.trim().startsWith("offgrid5:")) return importBundle(contactString.trim());
         String s = contactString.trim();
@@ -324,6 +325,36 @@ public final class CryptoManager {
     public synchronized String contactLabel(String id) {
         String name = nickname(id);
         return (name.isEmpty() ? "" : name + " · ") + formatId(id, 8);
+    }
+
+    public boolean isBlocked(String id) {
+        return blockedIdentities().contains(id);
+    }
+
+    public java.util.Set<String> blockedIdentities() {
+        return java.util.Collections.unmodifiableSet(
+                prefs.getStringSet("blocked_identities", java.util.Collections.emptySet()));
+    }
+
+    public synchronized void setBlocked(String id, boolean blocked) {
+        if (!id.matches("[0-9a-f]{32}") || id.equals(getLocalId()))
+            throw new IllegalArgumentException("Invalid contact");
+        java.util.Set<String> ids =
+                new java.util.HashSet<>(
+                        prefs.getStringSet("blocked_identities", java.util.Collections.emptySet()));
+        if (blocked) ids.add(id);
+        else ids.remove(id);
+        if (!prefs.edit().putStringSet("blocked_identities", ids).commit())
+            throw new IllegalStateException("Could not save blocked contacts");
+    }
+
+    public boolean contactsOnly() {
+        return prefs.getBoolean("contacts_only", false);
+    }
+
+    public void setContactsOnly(boolean value) {
+        if (!prefs.edit().putBoolean("contacts_only", value).commit())
+            throw new IllegalStateException("Could not save messaging preference");
     }
 
     /** Discovery alone is unknown; only owner import/verification grants replay reservations. */

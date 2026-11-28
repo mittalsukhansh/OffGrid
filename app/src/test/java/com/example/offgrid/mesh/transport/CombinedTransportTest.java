@@ -107,6 +107,46 @@ public class CombinedTransportTest {
         assertEquals(TransferProfile.WIFI_DIRECT, TransferProfile.ingress("direct:10.44.1.2"));
     }
 
+    @Test
+    public void radioToggleAndServiceRestartIgnoreCallbacksFromOldRun() {
+        Fake ble = new Fake(), wifi = new Fake();
+        CombinedTransport transport = new CombinedTransport(ble, wifi);
+        List<Boolean> states = new ArrayList<>();
+        List<String> peers = new ArrayList<>();
+        MeshTransport.Listener sink =
+                new MeshTransport.Listener() {
+                    public void onPacket(String peer, byte[] bytes) {
+                        peers.add(peer);
+                    }
+
+                    public void onPeerSeen(String peer, int rssi) {
+                        peers.add(peer);
+                    }
+
+                    public void onRadioState(boolean active) {
+                        states.add(active);
+                    }
+
+                    public void onError(String error) {
+                        fail(error);
+                    }
+                };
+        transport.start(sink);
+        MeshTransport.Listener old = ble.listener;
+        old.onRadioState(true);
+        old.onRadioState(false);
+        old.onRadioState(true);
+        transport.stop();
+        transport.start(sink);
+        old.onRadioState(false);
+        old.onPeerSeen("stale", -40);
+        old.onPacket("stale", new byte[] {1});
+        ble.listener.onRadioState(true);
+        ble.listener.onPeerSeen("fresh", -40);
+        assertEquals(Arrays.asList(true, false, true, true), states);
+        assertEquals(Collections.singletonList("ble:fresh"), peers);
+    }
+
     private static class Fake implements MeshTransport {
         Listener listener;
         String sent;

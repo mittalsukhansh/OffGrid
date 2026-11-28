@@ -171,10 +171,17 @@ public final class MeshProtocol {
             return Incoming.IGNORED;
         }
         if (packet.getSenderId().equals(localId)
+                || crypto.isBlocked(packet.getSenderId())
                 || !PacketSecurity.namespaced(packet)
                 || !PacketSecurity.fresh(packet, now)
                 || !crypto.verifyPacket(packet)
                 || !flood.allowSender(packet.getSenderId(), stream && packet.isControl()))
+            return Incoming.IGNORED;
+        if (crypto.contactsOnly()
+                && crypto.replayPriority(packet.getSenderId()) == 0
+                && (packet.isPublic()
+                        || (localId.equals(packet.getTargetId())
+                                && (packet.isPrivate() || packet.isControl()))))
             return Incoming.IGNORED;
         if (packet.isInventory()) return new Incoming(packet, null, null, null, null);
         boolean sequenceNew = storage.canAcceptSequence(packet);

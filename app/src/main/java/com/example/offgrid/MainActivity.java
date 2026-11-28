@@ -118,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
     private final List<ConversationSummary> conversations = new ArrayList<>();
     private LiveData<List<ChatRecord>> conversationHistory;
     private ActivityResultLauncher<ScanOptions> contactScanner;
-    private ActivityResultLauncher<String> mediaPicker;
+    private ActivityResultLauncher<androidx.activity.result.PickVisualMediaRequest> mediaPicker;
     private ActivityResultLauncher<String> diagnosticsExport;
     private ActivityResultLauncher<String> localNetworkPermission;
     private ActivityResultLauncher<String> notificationPermission;
@@ -126,7 +126,7 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.concurrent.ExecutorService mediaWorker =
             java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    private IdentityBackupUi identityBackup;
+    private IdentityBackupUi identityBackup, chatBackup;
     private MeshService mesh;
     private boolean bound;
 
@@ -134,7 +134,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.Theme_OffGrid);
         super.onCreate(savedInstanceState);
-        identityBackup = new IdentityBackupUi(this, MeshService::identityRestoreSafe);
+        identityBackup = new IdentityBackupUi(this, MeshService::identityRestoreSafe, false);
+        chatBackup = new IdentityBackupUi(this, MeshService::identityRestoreSafe, true);
         diagnosticsExport =
                 registerForActivityResult(
                         new ActivityResultContracts.CreateDocument("text/plain"),
@@ -229,7 +230,7 @@ public class MainActivity extends AppCompatActivity {
                         });
         mediaPicker =
                 registerForActivityResult(
-                        new ActivityResultContracts.GetContent(), this::prepareAttachment);
+                        new ActivityResultContracts.PickVisualMedia(), this::prepareAttachment);
         contactScanner =
                 registerForActivityResult(
                         new ScanContract(),
@@ -304,9 +305,16 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public boolean longPress(ChatAdapter.ChatEntry entry) {
-                        if (!entry.outgoing
-                                || !entry.message.isPrivate()
-                                || entry.status.equals("UNSENT")) return false;
+                        if (!entry.outgoing) {
+                            if (entry.message.getSenderId().matches("[0-9a-f]{32}")
+                                    && entry.message.getSignature() != null) {
+                                confirmBlock(entry.message.getSenderId());
+                                return true;
+                            }
+                            return false;
+                        }
+                        if (!entry.message.isPrivate() || entry.status.equals("UNSENT"))
+                            return false;
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Unsend private message?")
                                 .setMessage(
@@ -414,14 +422,17 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             chatViewModel.recipientId = savedInstanceState.getString("conversation");
             chatViewModel.listVisible = savedInstanceState.getBoolean("listVisible", true);
+            chatViewModel.mediaTarget = savedInstanceState.getString("mediaTarget");
+            chatViewModel.mediaMime = savedInstanceState.getString("mediaMime");
             observeSelectedConversation();
         }
+        boolean sharedContact = Intent.ACTION_SEND.equals(getIntent().getAction());
         openNotification(getIntent());
         bindNodeBadge();
         updateRecipientButton();
         updateConversationVisibility();
         updateUi();
-        if (savedInstanceState == null && crypto().displayName().isEmpty())
+        if (savedInstanceState == null && !sharedContact && crypto().displayName().isEmpty())
             showDisplayNameDialog(null);
     }
 
@@ -429,6 +440,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle state) {
         state.putString("conversation", chatViewModel.recipientId);
         state.putBoolean("listVisible", chatViewModel.listVisible);
+        state.putString("mediaTarget", chatViewModel.mediaTarget);
+        state.putString("mediaMime", chatViewModel.mediaMime);
         super.onSaveInstanceState(state);
     }
 
@@ -440,6 +453,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openNotification(Intent intent) {
+        if (intent != null
+                && Intent.ACTION_SEND.equals(intent.getAction())
+                && "text/plain".equals(intent.getType())) {
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (shared != null && shared.length() <= 1024) showAddContactDialog(shared.toString());
+            setIntent(new Intent(this, MainActivity.class));
+            return;
+        }
         if (intent == null) return;
         String id = intent.getStringExtra("conversation");
         if (id != null && (id.equals("public") || id.matches("[0-9a-f]{32}")))
@@ -469,6 +490,7 @@ public class MainActivity extends AppCompatActivity {
         stopGlow();
         eventPill.removeCallbacks(hideEvent);
         identityBackup.close();
+        chatBackup.close();
         mediaWorker.shutdown();
         super.onDestroy();
     }
@@ -862,16 +884,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAddContactDialog() {
-        final EditText input = new EditText(this);
-        input.setHint(CryptoManager.CONTACT_PREFIX + "…");
-        input.setMaxLines(4);
-        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(640)});
+        showAddContactDialog(readClipboardText());
+    }
 
-        String clip = readClipboardText();
-        if (clip != null
-                && clip.trim().toLowerCase(Locale.ROOT).startsWith(CryptoManager.CONTACT_PREFIX)) {
-            input.setText(clip.trim());
-        }
+    private void showAddContactDialog(String shared) {
+        final EditText input = new EditText(this);
+        input.setHint("OffGrid link or contact code");
+        input.setMaxLines(4);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(1024)});
+        String candidate = ContactLink.decode(shared);
+        if (candidate != null
+                && (candidate.startsWith("offgrid5:")
+                        || candidate
+                                .toLowerCase(Locale.ROOT)
+                                .startsWith(CryptoManager.CONTACT_PREFIX)))
+            input.setText(shared.trim());
 
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         FrameLayout container = new FrameLayout(this);
@@ -883,9 +910,7 @@ public class MainActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setTitle("Add contact")
-                .setMessage(
-                        "Paste the contact string from the other person's \"My contact\" "
-                                + "screen.")
+                .setMessage("Paste the link or contact code from the other person.")
                 .setView(container)
                 .setPositiveButton(
                         "Add",
@@ -911,12 +936,81 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle(crypto().contactLabel(id))
                 .setItems(
-                        new String[] {"Edit local nickname", "Verify fingerprint"},
+                        new String[] {
+                            "Edit local nickname",
+                            "Verify fingerprint",
+                            crypto().isBlocked(id) ? "Unblock contact" : "Block contact"
+                        },
                         (d, which) -> {
                             if (which == 0) showNicknameDialog(id);
-                            else showVerificationDialog(id);
+                            else if (which == 1) showVerificationDialog(id);
+                            else confirmBlock(id);
                         })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void confirmBlock(String id) {
+        boolean block = !crypto().isBlocked(id);
+        new AlertDialog.Builder(this)
+                .setTitle(block ? "Block contact?" : "Unblock contact?")
+                .setMessage(
+                        block
+                                ? "Stop accepting new packets from this identity on this phone."
+                                        + " Existing chat history stays here."
+                                : "Allow new packets from this identity under your messaging"
+                                        + " settings.")
+                .setPositiveButton(
+                        block ? "Block" : "Unblock",
+                        (d, w) -> {
+                            try {
+                                crypto().setBlocked(id, block);
+                            } catch (IllegalArgumentException | IllegalStateException e) {
+                                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showMessagingPrivacy() {
+        new AlertDialog.Builder(this)
+                .setTitle("Messaging privacy")
+                .setSingleChoiceItems(
+                        new String[] {
+                            "Allow messages from anyone", "Accept messages from added contacts"
+                        },
+                        crypto().contactsOnly() ? 1 : 0,
+                        (d, which) -> {
+                            try {
+                                crypto().setContactsOnly(which == 1);
+                                d.dismiss();
+                            } catch (IllegalStateException e) {
+                                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        })
+                .setNeutralButton("Blocked contacts", (d, w) -> showBlockedContacts())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showBlockedContacts() {
+        List<String> ids = new ArrayList<>(crypto().blockedIdentities());
+        java.util.Collections.sort(ids);
+        if (ids.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Blocked contacts")
+                    .setMessage("You have no blocked contacts.")
+                    .setPositiveButton("Close", null)
+                    .show();
+            return;
+        }
+        String[] labels = new String[ids.size()];
+        for (int i = 0; i < ids.size(); i++) labels[i] = crypto().contactLabel(ids.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle("Blocked contacts")
+                .setItems(labels, (d, which) -> confirmBlock(ids.get(which)))
+                .setNegativeButton("Close", null)
                 .show();
     }
 
@@ -977,15 +1071,27 @@ public class MainActivity extends AppCompatActivity {
                         (d, which) -> {
                             chatViewModel.mediaTarget = chatViewModel.recipientId;
                             chatViewModel.mediaMime = which == 0 ? "image/jpeg" : "video/mp4";
-                            mediaPicker.launch(which == 0 ? "image/*" : "video/mp4");
+                            mediaPicker.launch(
+                                    new androidx.activity.result.PickVisualMediaRequest.Builder()
+                                            .setMediaType(
+                                                    which == 0
+                                                            ? ActivityResultContracts
+                                                                    .PickVisualMedia.ImageOnly
+                                                                    .INSTANCE
+                                                            : ActivityResultContracts
+                                                                    .PickVisualMedia.VideoOnly
+                                                                    .INSTANCE)
+                                            .build());
                         })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
     private void prepareAttachment(Uri uri) {
-        if (uri == null) return;
         String target = chatViewModel.mediaTarget, mime = chatViewModel.mediaMime;
+        chatViewModel.mediaTarget = null;
+        chatViewModel.mediaMime = null;
+        if (uri == null) return;
         if (target == null || mime == null) return;
         Toast.makeText(this, "Preparing attachment…", Toast.LENGTH_SHORT).show();
         mediaWorker.execute(() -> {
@@ -1003,6 +1109,16 @@ public class MainActivity extends AppCompatActivity {
                                         Toast.LENGTH_LONG)
                                 .show();
                     else mesh.sendMedia(target, bytes, mime);
+                });
+            } catch (SecurityException e) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed())
+                        Toast.makeText(
+                                        this,
+                                        "Access to this item expired. Choose it again in the photo"
+                                            + " picker.",
+                                        Toast.LENGTH_LONG)
+                                .show();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -1218,6 +1334,14 @@ public class MainActivity extends AppCompatActivity {
             identityBackup.show();
         });
         qrContainer.addView(backup);
+        Button historyBackup = new Button(this);
+        historyBackup.setText("Chat and media backup");
+        historyBackup.setOnClickListener(v -> chatBackup.show());
+        qrContainer.addView(historyBackup);
+        Button privacy = new Button(this);
+        privacy.setText("Messaging privacy");
+        privacy.setOnClickListener(v -> showMessagingPrivacy());
+        qrContainer.addView(privacy);
         Button editName = new Button(this);
         editName.setText("Edit my name");
         qrContainer.addView(editName);
@@ -1244,18 +1368,19 @@ public class MainActivity extends AppCompatActivity {
                         .setTitle("My contact")
                         .setView(scroll)
                         .setPositiveButton(
-                                "Share",
+                                "Share link",
                                 (d, w) -> {
                                     Intent send =
                                             new Intent(Intent.ACTION_SEND)
                                                     .setType("text/plain")
                                                     .putExtra(
                                                             Intent.EXTRA_TEXT,
-                                                            cm.getContactString());
+                                                            ContactLink.encode(
+                                                                    cm.getContactString()));
                                     startActivity(Intent.createChooser(send, "Share contact"));
                                 })
                         .setNeutralButton(
-                                "Copy",
+                                "Copy link",
                                 (d, w) -> {
                                     ClipboardManager clipboard =
                                             (ClipboardManager)
@@ -1263,8 +1388,12 @@ public class MainActivity extends AppCompatActivity {
                                     if (clipboard != null) {
                                         clipboard.setPrimaryClip(
                                                 ClipData.newPlainText(
-                                                        "OffGrid contact", cm.getContactString()));
-                                        Toast.makeText(this, "Contact copied", Toast.LENGTH_SHORT)
+                                                        "OffGrid contact link",
+                                                        ContactLink.encode(cm.getContactString())));
+                                        Toast.makeText(
+                                                        this,
+                                                        "Contact link copied",
+                                                        Toast.LENGTH_SHORT)
                                                 .show();
                                     }
                                 })

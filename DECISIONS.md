@@ -652,10 +652,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Physical control/pause/cancel timing on BLE/CoC/Direct, A–B–C/weak-link measurements and existing licensing/security-review/admin/offline-backup work. Legacy unassociated query/wrapper packets and already relayed bytes may arrive after a local stop, as documented. Private groups/SOS/battery modes remain deferred.
 - **Sources:** This change; D067–D069; source cbbfab3e50eae095607c83a14ddfc1d3cef9475e; https://github.com/mittalsukhansh/OffGrid/releases/tag/v1.1.5; https://github.com/mittalsukhansh/OffGrid/actions/runs/44537059460; https://github.com/mittalsukhansh/OffGrid/actions/runs/44537878353; docs/audits/release-1.1.5/README.md.
 
+## D071 — 2026-11-28 UTC — Contact links, local privacy, chat archives and recovery
+
+- **Status:** Implemented and checked locally. Hosted emulator and signed release verification pending.
+- **Work:** Share signed contact bundles as HTTPS links in WhatsApp and Android share targets. Import by pasting or sharing text into OffGrid. Use Android Photo Picker with per-item URI access and retain the selected conversation across recreation. Persist blocked identities and added-contacts-only admission, including controls addressed to this device. Add passphrase-encrypted chat/media export and transactional same-identity restore with fresh device encryption. Recheck Bluetooth adapter health during maintenance, retry GATT service registration and reject stale transport callbacks. Add an isolated TLS 1.3 mutual authentication prototype for connected sessions.
+- **Decision / reason:** Keep link sharing compatible with messaging apps through HTTPS and use the existing signed bundle validator. Archive history and available media separately from identity and live delivery state. Use standard TLS in a separate host harness while the offline session design remains under review.
+- **Validation / evidence:** Debug build, lint, 91 JVM tests, Android-test compilation and six host release checks passed locally. TLS prototype passed two-way traffic and unexpected peer rejection on both sides. Added Android archive and privacy integration tests for hosted execution.
+- **Open items:** Signed build and live emulator checks. WhatsApp share behavior, picker behavior and radio recovery on physical phones. Archive limit is 24 MiB. Restore needs a matching identity and empty destination. Tapping the contact URL opens the project page. Offline session encryption work remains separate.
+- **Sources:** This change. README.md, RELEASE_NOTES_1.1.6.md, docs/SESSION_PROTOCOL_REVIEW.md and scripts/session-prototype.py.
+
 ## Template for the next work set
 
 ```markdown
-## D071 — YYYY-MM-DD HH:MM UTC — Short title
+## D072 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

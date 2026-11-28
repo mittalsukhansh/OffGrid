@@ -178,6 +178,13 @@ public final class MessageStore {
             outgoingSaved.postValue(wire.getMessageId());
     }
 
+    boolean hasAnyPending() {
+        try (android.database.Cursor rows =
+                database.query("SELECT 1 FROM pending_messages LIMIT 1", null)) {
+            return rows.moveToFirst();
+        }
+    }
+
     public MeshMessage decodePending(PendingRecord row) throws Exception {
         MeshMessage message =
                 MeshMessage.fromBytes(cipher.decrypt("pending:" + row.id, row.packet));
