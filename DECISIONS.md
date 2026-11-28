@@ -688,10 +688,28 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Hosted Android and signed upgrade checks. Phone scanning, WhatsApp receiving and physical mesh discovery. Reimport changed profiles to receive the new name or avatar. Older avatar-unaware versions use the compatibility link.
 - **Sources:** This change, README.md and RELEASE_NOTES_1.1.7.md.
 
+## D075 — 2026-11-28 UTC — Stage signed profile and conversation update
+
+- **Status:** Signed artifacts prepared. Hosted source and emulator upgrade checks gate publication.
+- **Work:** Stage the signed 1.1.7 code 117 APK and test fixture alongside the actual published 1.1.6 APK and corresponding fixture on the temporary release branch.
+- **Decision / reason:** Keep the existing signing identity and verify the in-place update against the published predecessor.
+- **Validation / evidence:** Signed assembly, lint and fixture compilation passed. Run staged package, certificate, version and provenance verification before pushing.
+- **Open items:** Source CI run 46148500327, signed upgrade check and independent public download verification.
+- **Sources:** This staging change and 4fd75ee2695648b342d3f180cc1c648f69ede698.
+
+## D076 — 2026-11-28 UTC — Publish verified 1.1.7 experimental APK
+
+- **Status:** Published and independently verified.
+- **Work:** Publish the signed profile and conversation update, record the public evidence and update the README download. Remove the temporary artifact branch after recording the release.
+- **Decision / reason:** Preserve in-place updates and document physical-test limits separately from emulator evidence.
+- **Validation / evidence:** Source CI 46148500327 passed. Upgrade 46148884243 verified a signed install over the published 1.1.6 APK and preserved identity, contact verification, nicknames and history. The public APK matched source 4fd75ee2695648b342d3f180cc1c648f69ede698, package, version and signing certificate. SHA-256 2d447a438bf07d28d9038464abcf6212b17e2c569131debf8f37923342553c63.
+- **Open items:** Physical QR, link and mesh discovery validation. Earlier radio, licensing and owner items remain open.
+- **Sources:** This change and docs/audits/release-1.1.7/README.md.
+
 ## Template for the next work set
 
 ```markdown
-## D075 — YYYY-MM-DD HH:MM UTC — Short title
+## D077 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
