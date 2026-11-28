@@ -724,10 +724,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Android runtime rerun and physical field checks from D077.
 - **Sources:** This change and https://github.com/mittalsukhansh/OffGrid/actions/runs/46150352955.
 
+## D079 — 2026-11-28 UTC — Verify contact-entry regression and public test APK
+
+- **Status:** Automated checks passed. Physical results remain NOT_RUN.
+- **Work:** Record the passing hosted rerun for share-link import into a running app, opening a known full ID and waiting for an unknown ID. Recheck the published 1.1.7 APK against its checksum, pinned certificate, package, version and embedded source.
+- **Decision / reason:** Keep the published 1.1.7 APK as the field baseline. These changes add coverage and tooling without changing the Android product.
+- **Validation / evidence:** Hosted run 46150904542 passed build, lint, JVM and host checks and the Android runtime suite. Public APK verification and checksum passed. Device setup and results still require physical phones.
+- **Open items:** Field checks and owner items in D077. Transport tuning depends on measured results.
+- **Sources:** This change, https://github.com/mittalsukhansh/OffGrid/actions/runs/46150904542, and docs/audits/release-1.1.7/README.md.
+
 ## Template for the next work set
 
 ```markdown
-## D079 — YYYY-MM-DD HH:MM UTC — Short title
+## D080 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
