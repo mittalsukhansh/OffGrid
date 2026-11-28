@@ -715,10 +715,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Physical tests with two compatible phones for direct links and three for relay coverage. Repository metadata needs owner-authorized administration. Upstream consent, owner offline backup verification and independent security review remain open.
 - **Sources:** This change, TESTING.md, scripts/physical-test-session.py, and D076.
 
+## D078 — 2026-11-28 UTC — Exercise the share receiver in a running activity
+
+- **Status:** Test harness corrected. Hosted rerun pending.
+- **Work:** Deliver the share intent through Android instrumentation to the running activity and preserve the original launcher intent for ActivityScenario tracking.
+- **Decision / reason:** Run the production receiver and UI while letting the app continue to consume the share intent normally. No production source or APK changed.
+- **Validation / evidence:** Run 46150352955 passed build, lint, JVM and host checks. Its new Android test timed out because ActivityScenario matched the original intent after the app had consumed it. The device logs showed the activity reached RESUMED, and the three existing conversation UI tests passed. The revised fixture is compiled locally before pushing.
+- **Open items:** Android runtime rerun and physical field checks from D077.
+- **Sources:** This change and https://github.com/mittalsukhansh/OffGrid/actions/runs/46150352955.
+
 ## Template for the next work set
 
 ```markdown
-## D078 — YYYY-MM-DD HH:MM UTC — Short title
+## D079 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

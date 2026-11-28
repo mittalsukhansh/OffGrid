@@ -75,7 +75,15 @@ public class ConversationsUiTest {
                                 android.content.Intent.EXTRA_TEXT,
                                 ContactLink.encode(sender.getContactString()));
 
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(incoming)) {
+        try (ActivityScenario<MainActivity> scenario =
+                ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                android.content.Intent launch = activity.getIntent();
+                InstrumentationRegistry.getInstrumentation()
+                        .callActivityOnNewIntent(activity, incoming);
+                // ActivityScenario tracks the launcher intent. The app consumes the share intent.
+                activity.setIntent(launch);
+            });
             onView(withText("Add contact")).check(matches(isDisplayed()));
             onView(withText("Add")).perform(click());
             onView(withId(R.id.conversationHeading)).check(matches(withText("Shared link sender")));
