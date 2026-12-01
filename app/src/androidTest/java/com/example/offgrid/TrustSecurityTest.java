@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
 import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -69,20 +71,27 @@ public class TrustSecurityTest {
         for (String key : preferences) context.deleteSharedPreferences(key);
     }
 
+    /**
+     * Reads a generated 512 pixel QR bitmap. The image is a clean, upright code, so it is read
+     * directly instead of being searched for as in a camera photo; that search can miss some of the
+     * codes that random test identities produce.
+     */
+    private static String readQr(Bitmap qr) throws Exception {
+        int[] pixels = new int[512 * 512];
+        qr.getPixels(pixels, 0, 512, 0, 0, 512, 512);
+        return new QRCodeReader()
+                .decode(
+                        new BinaryBitmap(
+                                new HybridBinarizer(new RGBLuminanceSource(512, 512, pixels))),
+                        Collections.singletonMap(DecodeHintType.PURE_BARCODE, Boolean.TRUE))
+                .getText();
+    }
+
     @Test
     public void signedNamedQrImportsDisplayNameWithoutOverwritingLocalAlias() throws Exception {
         alice.setDisplayName("Sukhansh 🌲");
         String bundle = alice.getContactString();
-        Bitmap qr = ContactQr.bitmap(bundle, 512);
-        int[] pixels = new int[512 * 512];
-        qr.getPixels(pixels, 0, 512, 0, 0, 512, 512);
-        String decoded =
-                new QRCodeReader()
-                        .decode(
-                                new BinaryBitmap(
-                                        new HybridBinarizer(
-                                                new RGBLuminanceSource(512, 512, pixels))))
-                        .getText();
+        String decoded = readQr(ContactQr.bitmap(bundle, 512));
         assertEquals(bundle, decoded);
         String id = bob.importContact(decoded);
         assertEquals(alice.getLocalId(), id);
@@ -189,16 +198,7 @@ public class TrustSecurityTest {
 
     @Test
     public void qrRoundTripProducesTheExactContactAndNoTrustFlag() throws Exception {
-        Bitmap bitmap = ContactQr.bitmap(alice.getContactString(), 512);
-        int[] pixels = new int[512 * 512];
-        bitmap.getPixels(pixels, 0, 512, 0, 0, 512, 512);
-        String decoded =
-                new QRCodeReader()
-                        .decode(
-                                new BinaryBitmap(
-                                        new HybridBinarizer(
-                                                new RGBLuminanceSource(512, 512, pixels))))
-                        .getText();
+        String decoded = readQr(ContactQr.bitmap(alice.getContactString(), 512));
         assertEquals(alice.getContactString(), decoded);
         assertEquals(alice.getLocalId(), bob.importContact(decoded));
         assertFalse(bob.isVerified(alice.getLocalId()));

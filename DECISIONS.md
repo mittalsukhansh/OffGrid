@@ -760,10 +760,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Update the push identity rule in `docs/AGENTS.md` or confirm it with the repository owner. Check the GitHub build after the push. Earlier open items remain.
 - **Sources:** This change.
 
+## D083 — 2026-12-01 05:28 UTC — Flaky QR read in trust tests
+
+- **Status:** Test change implemented and pushed for a GitHub check. No app code change.
+- **Work:** Both QR round trips in `TrustSecurityTest` now share one reader that uses ZXing's `PURE_BARCODE` hint.
+- **Decision / reason:** [Run 46579748672](https://github.com/mittalsukhansh/OffGrid/actions/runs/46579748672) failed in `signedNamedQrImportsDisplayNameWithoutOverwritingLocalAlias` with `NotFoundException`, with app code unchanged since a passing run. Test identities are random, and searching a generated image for a code can miss some of them. The assertions are unchanged. Camera scanning in the app is unaffected.
+- **Validation / evidence:** The failing test was identified from the run's device test report. The failure was not reproduced locally and no local Android build was run; the check for this push is the evidence.
+- **Open items:** Confirm the GitHub check. The push identity item in D082 remains.
+- **Sources:** This change.
+
 ## Template for the next work set
 
 ```markdown
-## D083 — YYYY-MM-DD HH:MM UTC — Short title
+## D084 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
