@@ -3,6 +3,7 @@ package com.example.offgrid;
 import static androidx.test.espresso.Espresso.*;
 import static androidx.test.espresso.action.ViewActions.*;
 import static androidx.test.espresso.assertion.ViewAssertions.*;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.*;
 
 import static org.hamcrest.Matchers.*;
@@ -84,8 +85,8 @@ public class ConversationsUiTest {
                 // ActivityScenario tracks the launcher intent. The app consumes the share intent.
                 activity.setIntent(launch);
             });
-            onView(withText("Add contact")).check(matches(isDisplayed()));
-            onView(withText("Add")).perform(click());
+            onView(withText("Add contact")).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withText("Add")).inRoot(isDialog()).perform(click());
             onView(withId(R.id.conversationHeading)).check(matches(withText("Shared link sender")));
             assertEquals(3, CryptoManager.getInstance(context).contactAvatar(id));
 
@@ -95,9 +96,11 @@ public class ConversationsUiTest {
 
             openAddContactFromChats();
             enterId(UUID.randomUUID().toString().replace("-", ""));
-            onView(withText("Waiting to discover this contact")).check(matches(isDisplayed()));
-            onView(withText("Scan QR")).check(matches(isDisplayed()));
-            onView(withText("Cancel")).perform(click());
+            onView(withText("Waiting to discover this contact"))
+                    .inRoot(isDialog())
+                    .check(matches(isDisplayed()));
+            onView(withText("Scan QR")).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withText("Cancel")).inRoot(isDialog()).perform(click());
             onView(withId(R.id.conversationList)).check(matches(isDisplayed()));
         } finally {
             for (String file : files) context.deleteSharedPreferences(file);
@@ -107,15 +110,16 @@ public class ConversationsUiTest {
     private void openAddContactFromChats() {
         onView(withId(R.id.conversationsButton)).perform(click());
         onView(withText("New chat")).perform(click());
-        onView(withText("+ Add contact…")).perform(click());
+        onView(withText("+ Add contact…")).inRoot(isDialog()).perform(click());
     }
 
     private void enterId(String id) {
         onView(withHint("Paste a link or enter a full ID"))
+                .inRoot(isDialog())
                 .perform(
                         replaceText(id),
                         androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
-        onView(withText("Add")).perform(click());
+        onView(withText("Add")).inRoot(isDialog()).perform(click());
     }
 
     @Test

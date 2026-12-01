@@ -787,10 +787,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Exact-source CI and signed 1.1.7 to 2.0.0-beta verification and publication. Physical radio tests and previous owner items remain open.
 - **Sources:** This change, pulled source 7138bf4 and D080–D084.
 
+## D086 — 2026-12-01 UTC — Target the contact dialog in beta UI checks
+
+- **Status:** Test fixture changed. Android rerun pending.
+- **Work:** Match dialog roots explicitly for the shared-link and full-ID interactions. Rebuild signed artifacts against the corrected source.
+- **Decision / reason:** Run 46583672139 failed before checking the dialog content because Espresso chose the underlying activity window while the contact dialog held focus.
+- **Validation / evidence:** The earlier run passed the build, lint, JVM and host checks. Its Android report identified RootViewWithoutFocusException at the first shared-link assertion. Compile the corrected fixture before pushing.
+- **Open items:** Hosted rerun, signed upgrade and beta publication.
+- **Sources:** This change and https://github.com/mittalsukhansh/OffGrid/actions/runs/46583672139.
+
 ## Template for the next work set
 
 ```markdown
-## D086 — YYYY-MM-DD HH:MM UTC — Short title
+## D087 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
