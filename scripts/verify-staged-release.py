@@ -40,11 +40,12 @@ def validate_manifest(manifest):
         new_code, old_code = manifest.get('versionCode'), manifest.get('baselineVersionCode')
         if type(new_code) is not int or type(old_code) is not int or not 0 < old_code < new_code <= 2100000000:
             raise ValueError('versionCode must advance from the baseline')
-        # No stable-labelled publication until real-device evidence and a reviewed policy change.
-        if publish and not version.endswith('-experimental'):
-            raise ValueError('New publications must explicitly use an experimental version')
+        # Prerelease labels keep automated publication separate from stable releases.
+        if publish and not version.endswith(('-experimental', '-beta')):
+            raise ValueError('New publications must use an experimental or beta version')
     tag = manifest.get('tag', 'v' + version)
-    if tag not in ('v' + version, 'v' + version.removesuffix('-experimental')):
+    release_number = version.rsplit('-', 1)[0] if version.endswith(('-experimental', '-beta')) else version
+    if tag not in ('v' + version, 'v' + release_number):
         raise ValueError('Release tag must match the app version')
     apk = f'offgrid-{version}.apk'
     required = {apk, 'baseline.apk', 'baseline-test.apk', 'upgrade-test.apk'}

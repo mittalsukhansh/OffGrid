@@ -1,4 +1,4 @@
-name: Verify pre-signed candidate and optional experimental release
+name: Verify pre-signed candidate and optional prerelease
 on:
   push:
     branches: ['release-assets/**']
@@ -92,7 +92,7 @@ jobs:
         with:
           name: signed-upgrade-evidence
           path: .
-      - name: Publish explicitly requested experimental version
+      - name: Publish explicitly requested prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.upgrade.outputs.tag }}
@@ -101,4 +101,10 @@ jobs:
           RELEASE_VERSION: ${{ needs.upgrade.outputs.version }}
         run: |
           set -euo pipefail
-          gh release create "$RELEASE_TAG" --target "$SOURCE_SHA" --prerelease --title "OffGrid $RELEASE_VERSION — experimental" --notes "Experimental build. No physical-radio results are implied. Signed in-place upgrade evidence is attached; see TESTING.md for the phone procedure." "release-staging/$RELEASE_APK" release-staging/SHA256SUMS release-staging/signature.txt signing/offgrid-release-cert.pem release-evidence/upgrade.txt
+          notes="RELEASE_NOTES_${RELEASE_TAG#v}.md"
+          if [[ -f "$notes" ]]; then
+            release_notes=(--notes-file "$notes")
+          else
+            release_notes=(--notes "Signed prerelease with in-place upgrade evidence. See TESTING.md for the phone procedure.")
+          fi
+          gh release create "$RELEASE_TAG" --target "$SOURCE_SHA" --prerelease --title "OffGrid $RELEASE_VERSION" "${release_notes[@]}" "release-staging/$RELEASE_APK" release-staging/SHA256SUMS release-staging/signature.txt signing/offgrid-release-cert.pem release-evidence/upgrade.txt

@@ -15,9 +15,8 @@ App features are the same as in 1.1.7. The version is now `2.0.0-beta`, code 200
 
 ## About the APK
 
-This is a debug build from GitHub Actions. It installs as **OffGrid Debug**, beside
-any signed release, with its own data and contacts. It cannot update the signed 1.x
-releases. A later debug build may only install after removing this one, which deletes
-its data.
+Install `offgrid-2.0.0-beta.apk` over the signed 1.1.7 release to keep your
+identity, contacts and chat history. The beta uses the same release signing
+certificate and application ID. The desktop simulator runs separately from the APK.
 
-This release has not had new testing on physical phones.
+The signed 1.1.7 to 2.0.0-beta emulator upgrade is verified before release. Physical radio and three-phone reliability still need field tests.

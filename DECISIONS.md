@@ -778,10 +778,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Push, confirm the check, then publish. A signed 2.0 release needs the owner's key. D083 check and D082 push identity items remain.
 - **Sources:** This change and `SIGNING.md`.
 
+## D085 — 2026-12-01 UTC — Prepare the signed 2.0.0 beta
+
+- **Status:** Source prepared. Build, signed upgrade and publication pending.
+- **Work:** Fast-forward from origin/main to include the desktop simulator, team docs, QR test fix and prepared code 200. Update the release gate to accept beta prereleases and publish the tagged release notes. Keep the existing package and signing certificate.
+- **Decision / reason:** The private key is available in this workspace. A signed upgrade replaces the debug-only plan in D084 and preserves existing user data. Use tag v2.0.0 with GitHub prerelease status and Android version 2.0.0-beta.
+- **Validation / evidence:** 11 desktop simulator tests and nine host harness tests passed locally. Android and APK continuity evidence follows.
+- **Open items:** Exact-source CI and signed 1.1.7 to 2.0.0-beta verification and publication. Physical radio tests and previous owner items remain open.
+- **Sources:** This change, pulled source 7138bf4 and D080–D084.
+
 ## Template for the next work set
 
 ```markdown
-## D085 — YYYY-MM-DD HH:MM UTC — Short title
+## D086 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

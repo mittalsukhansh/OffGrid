@@ -37,6 +37,16 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             staged.validate_manifest(self.manifest)
 
+    def test_beta_publication_accepts_version_tag_and_requires_opt_in(self):
+        self.manifest.update(version='2.0.0-beta', versionCode=200, tag='v2.0.0')
+        self.manifest['sha256']['offgrid-2.0.0-beta.apk'] = self.manifest['sha256'].pop(
+            'offgrid-1.0.1-experimental.apk'
+        )
+        self.assertEqual('false', staged.validate_manifest(self.manifest)['publish'])
+        self.manifest['publish'] = True
+        self.assertEqual('true', staged.validate_manifest(self.manifest)['publish'])
+        self.assertEqual('v2.0.0', staged.validate_manifest(self.manifest)['tag'])
+
     def test_stable_publication_requires_future_policy_review(self):
         self.manifest.update(version='1.0.1', publish=True)
         self.manifest['sha256']['offgrid-1.0.1.apk'] = self.manifest['sha256'].pop('offgrid-1.0.1-experimental.apk')
