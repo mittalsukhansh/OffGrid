@@ -769,10 +769,19 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Confirm the GitHub check. The push identity item in D082 remains.
 - **Sources:** This change.
 
+## D084 — 2026-12-01 05:35 UTC — Prepare 2.0.0 beta
+
+- **Status:** Version and notes prepared. Not released.
+- **Work:** Set version `2.0.0-beta`, code 200; added `RELEASE_NOTES_2.0.0.md`.
+- **Decision / reason:** The release signing key and Actions signing secrets are not available to this release, so the beta is planned as a pre-release with the debug APK from the GitHub build. It is a separate app from the signed releases and does not give upgrade continuity.
+- **Validation / evidence:** No local Android build. The GitHub build for the release commit must pass before publishing.
+- **Open items:** Push, confirm the check, then publish. A signed 2.0 release needs the owner's key. D083 check and D082 push identity items remain.
+- **Sources:** This change and `SIGNING.md`.
+
 ## Template for the next work set
 
 ```markdown
-## D084 — YYYY-MM-DD HH:MM UTC — Short title
+## D085 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
