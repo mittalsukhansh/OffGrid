@@ -6,6 +6,11 @@ media**. Phones exchange signed packets without a messaging server or shared
 access point. It uses a custom store-and-forward protocol; field reliability and
 radio throughput still require physical-device evidence.
 
+## Desktop simulator
+
+A Java desktop program in [`simulator/`](simulator/README.md) runs the app's relay logic on up to
+2,000 simulated phones, with no Android tools. See [START_HERE.md](START_HERE.md).
+
 ## App previews
 
 Illustrative previews of the chat and network diagnostics screens, based on the
