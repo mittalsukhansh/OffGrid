@@ -733,10 +733,37 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Field checks and owner items in D077. Transport tuning depends on measured results.
 - **Sources:** This change, https://github.com/mittalsukhansh/OffGrid/actions/runs/46150904542, and docs/audits/release-1.1.7/README.md.
 
+## D080 — 2026-11-30 18:46 UTC — Desktop relay simulator and load test
+
+- **Status:** Implemented and run on a desktop JVM. Not committed. No Android build or device check.
+- **Work:** Added `simulator/`: a Swing demo, a headless load test up to 2,000 simulated phones, a one-setting-at-a-time experiment, seven JUnit tests, run scripts and results. It compiles the app's `RelayScheduler`, `MeshMessage`, `FrameCodec`, `FloodGuard`, `InventoryExchange` and `MessageCache` unchanged. Added org.json 20250517, JUnit 4.13.2 and hamcrest-core 1.3 jars under `simulator/lib/`.
+- **Decision / reason:** Exercise routing at scales that are impractical with phones, without Android tooling. Packet acceptance is rewritten from `MeshProtocol`; storage and radio are fakes; signatures and encryption are omitted. No app source changed.
+- **Validation / evidence:** On Windows with JDK 25: 7 simulator tests and 78 of 91 app JVM tests passed. The other 13 were not run (Bouncy Castle or Android SDK needed). 90 load-test runs recorded no violation in 11,750,735 rule checks. Reach was limited by hop limit, forwarding cap and rate limits in the simulated scenarios.
+- **Open items:** Simulation says nothing about physical radio behaviour. Physical tests and earlier open items remain.
+- **Sources:** This change, `simulator/README.md` and `simulator/results/`.
+
+## D081 — 2026-11-30 UTC — Simulator delivery methods and typed phone count
+
+- **Status:** Implemented in the simulator only. Not committed. No Android build or device check.
+- **Work:** Put forwarding behind a `Router` interface; added `FloodRouter`, end-to-end resending until a receipt arrives, and a method comparison (`run-compare.cmd`). The demo accepts a typed count of 2 to 1,000 phones and can switch forwarding method. Four JUnit tests added.
+- **Decision / reason:** Compare ways to raise delivery without changing app source. Resending uses a new packet ID so it is not discarded as a duplicate. No method guarantees delivery.
+- **Validation / evidence:** 11 simulator tests passed. 60 comparison runs recorded no rule violation. A first comparison exposed a backoff bug in `FloodRouter` (partly successful connections were penalised); it was fixed and the comparison rerun. Collisions are not simulated.
+- **Open items:** Neither method exists in the app. Adopting one would need app changes and phone testing.
+- **Sources:** This change, `simulator/README.md` and `simulator/results/delivery-methods.md`.
+
+## D082 — 2026-12-01 05:00 UTC — Team documents and commit of the simulator
+
+- **Status:** Documented. Simulator from D080 and D081 committed. Push to `main` authorized.
+- **Work:** Added `CONTRIBUTIONS.md` (team names, roll numbers and work taken from the commit history), `START_HERE.md` and `simulator/JAVA_CONCEPTS.md`; linked the simulator from `README.md`; moved the delivery comparison in `simulator/README.md` under its results. Committed `simulator/` in separate small commits, superseding the “Not committed” status in D080 and D081.
+- **Decision / reason:** Make the team's work easy to find and check. The push uses GitHub account `vennictus`, as the user directed after being told that `docs/AGENTS.md` permits pushes only through `mittalsukhansh`. That instruction is unchanged.
+- **Validation / evidence:** On Windows with JDK 25: 11 simulator tests and 78 app JVM tests passed before committing. Relative document links checked. The signing audit run on Windows listed only the two public files in `signing/`, which its path comparison does not match with backslashes; it reported no key material. No Android build or device check locally.
+- **Open items:** Update the push identity rule in `docs/AGENTS.md` or confirm it with the repository owner. Check the GitHub build after the push. Earlier open items remain.
+- **Sources:** This change.
+
 ## Template for the next work set
 
 ```markdown
-## D080 — YYYY-MM-DD HH:MM UTC — Short title
+## D083 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.
