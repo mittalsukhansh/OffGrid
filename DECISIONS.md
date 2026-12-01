@@ -796,10 +796,28 @@ Never log private keys, passwords, secret values or private correspondence.
 - **Open items:** Hosted rerun, signed upgrade and beta publication.
 - **Sources:** This change and https://github.com/mittalsukhansh/OffGrid/actions/runs/46583672139.
 
+## D087 — 2026-12-01 UTC — Stage signed beta and the published 1.1.7 baseline
+
+- **Status:** Signed APK and fixtures built. CI and signed upgrade gate publication.
+- **Work:** Stage 2.0.0-beta/code 200 and its signed fixture with the original published 1.1.7 APK and matching fixture. Use tag v2.0.0 with explicit prerelease publication enabled.
+- **Decision / reason:** Use the existing signing identity to preserve app data during the update. Keep artifact binaries on a temporary branch.
+- **Validation / evidence:** Local release assembly, lint and signed instrumentation APK build passed. Signing history audit examined 812 blobs and returned zero findings. Check both app APKs, fixtures and provenance before staging push.
+- **Open items:** Source run 46584376042, signed upgrade and independent public download verification.
+- **Sources:** This staging change and D085–D086.
+
+## D088 — 2026-12-01 UTC — Publish verified 2.0.0 beta
+
+- **Status:** Published as a GitHub prerelease. Public APK and upgrade evidence verified.
+- **Work:** Publish tag v2.0.0 with Android version 2.0.0-beta/code 200. Archive the public evidence and update the project download and field-test guidance. Remove the temporary artifact branch.
+- **Decision / reason:** Ship a signed beta that preserves 1.1.7 installations. Keep simulator outcomes separate from field validation.
+- **Validation / evidence:** Source run 46584376042 passed. Signed API 30 run 46585007840 passed the in-place update from the published 1.1.7 APK and confirmed identity, verified contacts, nicknames and history. Downloaded APK matched source 9fa74e32a5f26bd295867ebd323784d758c7a837, package, version, certificate and SHA-256 54e7f41cc057322be9078e857e360dc9f600addfbe6950064b629657e35ebce1. All 11 local simulator tests passed.
+- **Open items:** Physical mesh and throughput tests. Previous licensing, independent security review and owner backup checks remain open.
+- **Sources:** This change and docs/audits/release-2.0.0/README.md.
+
 ## Template for the next work set
 
 ```markdown
-## D087 — YYYY-MM-DD HH:MM UTC — Short title
+## D089 — YYYY-MM-DD HH:MM UTC — Short title
 
 - **Status:** Implemented / documented / published / blocked / deferred (be specific)
 - **Work:** Concrete changes and affected components.

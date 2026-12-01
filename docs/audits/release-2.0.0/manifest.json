@@ -1,0 +1,17 @@
+{
+  "schema": 2,
+  "version": "2.0.0-beta",
+  "versionCode": 200,
+  "tag": "v2.0.0",
+  "baselineVersion": "1.1.7-experimental",
+  "baselineVersionCode": 117,
+  "sourceCommit": "9fa74e32a5f26bd295867ebd323784d758c7a837",
+  "baselineSource": "4fd75ee2695648b342d3f180cc1c648f69ede698",
+  "publish": true,
+  "sha256": {
+    "baseline-test.apk": "3302a429a6678ae7a4225f0aa2a34cf34c43737ed3a85b860751ec775894d19c",
+    "baseline.apk": "2d447a438bf07d28d9038464abcf6212b17e2c569131debf8f37923342553c63",
+    "offgrid-2.0.0-beta.apk": "54e7f41cc057322be9078e857e360dc9f600addfbe6950064b629657e35ebce1",
+    "upgrade-test.apk": "46480f702a32fb952836bb0d20ee8484e6fd51a5539e11cdc9b1404832abb413"
+  }
+}

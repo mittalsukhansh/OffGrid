@@ -284,3 +284,11 @@ the payload and phone placement fixed when comparing transports. Note failures,
 time limits and skipped cases. Review exports before sharing. Leave results as
 NOT_RUN until observed. Two phones cover the direct-link cases, and the relay
 cases require three.
+
+## Field testing the 2.0.0 beta
+
+Use the same published [2.0.0 beta APK](https://github.com/mittalsukhansh/OffGrid/releases/tag/v2.0.0)
+on each participating phone. Existing signed installs can update in place. Apply the
+[1.1.7 field procedure](#current-field-pass-for-117) to the beta and record its actual
+version and APK checksum. The Android transport and protocol behavior carry forward
+from 1.1.7. Simulator results are separate from phone measurements.
